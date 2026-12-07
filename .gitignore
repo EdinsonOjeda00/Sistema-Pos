@@ -1,0 +1,62 @@
+# ---------- Datos del negocio  ----------
+datos/
+datos/**
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+configuracion.json
+respaldos/
+respaldo_*.db
+
+# ---------- Cache de Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+
+# ---------- Entornos virtuales ----------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# ---------- Herramientas de desarrollo ----------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+
+# ---------- Editores ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- Sistema operativo ----------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+._*
+
+# ---------- Documentos generados por el usuario ----------
+# Facturas, reportes y exportaciones que se guarden dentro del proyecto.
+*.pdf
+*.xlsx
+*.csv
+*.zip
+!ejemplos/*.pdf
+
+# ---------- Temporales ----------
+*.tmp
+*.bak
+~$*
