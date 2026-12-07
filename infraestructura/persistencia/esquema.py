@@ -35,6 +35,7 @@ SENTENCIAS = [
         ubicacion          TEXT DEFAULT '',
         proveedor_id       INTEGER REFERENCES proveedores(id),
         activo             INTEGER NOT NULL DEFAULT 1,
+        es_demo            INTEGER NOT NULL DEFAULT 0,
         creado             TEXT NOT NULL,
         actualizado        TEXT)""",
     "CREATE INDEX IF NOT EXISTS idx_prod_barras ON productos(codigo_barras)",
@@ -161,3 +162,26 @@ def crear(conexion) -> None:
     for sentencia in SENTENCIAS:
         conexion.cnx.execute(sentencia)
     conexion.cnx.commit()
+
+
+def migrar_columnas_nuevas(conexion) -> None:
+    """
+    Agrega columnas nuevas a bases ya existentes.
+
+    Las bases creadas con una version anterior no tienen estas columnas, y
+    CREATE TABLE IF NOT EXISTS no las agrega. Se hace aqui para que actualizar
+    el sistema no obligue a recrear la base ni a perder datos. Es idempotente.
+    """
+    pendientes = (
+        ("productos", "es_demo",
+         "ALTER TABLE productos ADD COLUMN es_demo INTEGER NOT NULL DEFAULT 0"),
+    )
+    for tabla, columna, sentencia in pendientes:
+        if columna not in _columnas(conexion, tabla):
+            conexion.cnx.execute(sentencia)
+    conexion.cnx.commit()
+
+
+def _columnas(conexion, tabla: str) -> list:
+    filas = conexion.cnx.execute("PRAGMA table_info(" + tabla + ")").fetchall()
+    return [f[1] for f in filas]
