@@ -4,7 +4,7 @@
 SISTEMA INTEGRAL DE FACTURACION, VENTAS Y CONTROL DE INVENTARIO
 ===============================================================
 Aplicacion de escritorio (nativa) para pequenas empresas de comerciailizacion de
-aires acondicionados, refrigeracion, repuestos, herramientas y ferreteria.
+aire acondicionado, refrigeracion, repuestos, herramientas y ferreteria.
 
 Como ejecutarla
 ---------------
@@ -63,6 +63,26 @@ def preparar_datos() -> None:
 
     BD.crear_esquema()
     Seguridad().crear_admin_inicial()
+    marcar_catalogo_demo()
+
+
+def marcar_catalogo_demo() -> int:
+    """
+    Deja marcados los productos del catalogo de ejemplo.
+
+    Actualiza bases creadas con una version anterior (agrega la columna si
+    falta) y marca los codigos de demostracion, para que el boton "Vaciar
+    catalogo de ejemplo" sepa que puede borrar sin tocar productos reales.
+    Nunca marca un producto cuyo codigo no este en la lista.
+    """
+    from infraestructura.persistencia import esquema
+    from database import BD
+
+    esquema.migrar_columnas_nuevas(BD)
+    total = esquema.marcar_catalogo_demo(BD)
+    if total:
+        print(f"Catalogo de ejemplo marcado: {total} productos.")
+    return total
 
 
 def main() -> int:

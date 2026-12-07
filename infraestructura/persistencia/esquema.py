@@ -157,6 +157,15 @@ SENTENCIAS = [
 ]
 
 
+# Codigos del catalogo de ejemplo con el que se prueba el sistema.
+# Se listan aqui, en un solo lugar, para que el marcado y el borrado usen
+# exactamente el mismo criterio y ninguno lo adivine por su cuenta.
+CODIGOS_DEMO = (
+    "DEMO001", "DEMO002", "DEMO003", "DEMO004", "DEMO005",
+    "EJEMPLO-AC-12", "EJEMPLO-AC-18", "EJEMPLO-REF-01",
+)
+
+
 def crear(conexion) -> None:
     """Crea todas las tablas e indices si no existen."""
     for sentencia in SENTENCIAS:
@@ -185,3 +194,21 @@ def migrar_columnas_nuevas(conexion) -> None:
 def _columnas(conexion, tabla: str) -> list:
     filas = conexion.cnx.execute("PRAGMA table_info(" + tabla + ")").fetchall()
     return [f[1] for f in filas]
+
+
+def marcar_catalogo_demo(conexion, codigos=CODIGOS_DEMO) -> int:
+    """
+    Marca como demostracion los productos cuyo codigo esta en la lista.
+
+    Solo marca filas que existan: si un codigo no esta en el catalogo, no pasa
+    nada. Los productos reales (cualquier codigo fuera de la lista) quedan con
+    es_demo = 0 y nunca se tocan. Es idempotente.
+    """
+    total = 0
+    for codigo in codigos:
+        cursor = conexion.cnx.execute(
+            "UPDATE productos SET es_demo=1 WHERE codigo_barras=? "
+            "AND COALESCE(es_demo, 0) = 0", (codigo,))
+        total += cursor.rowcount if cursor.rowcount and cursor.rowcount > 0 else 0
+    conexion.cnx.commit()
+    return total
