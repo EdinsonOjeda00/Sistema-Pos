@@ -5,26 +5,48 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout,
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QVBoxLayout,
                                QWidget)
 
 from config import CONFIG
 from interfaz import estilo as E
 from interfaz.comunes import Tabla, TarjetaIndicador, titulo_seccion
-from servicios import fecha_legible
+
+
+def fecha_legible(valor: str) -> str:
+    """Convierte 2026-12-05 14:33:00 en 05/12/2026 14:33.
+
+    Se define aqui para que el tablero no dependa de la capa de servicios
+    antigua: es formato de presentacion y le corresponde a la interfaz.
+    """
+    if not valor:
+        return ""
+    from datetime import datetime
+    for formato in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            momento = datetime.strptime(str(valor)[:19], formato)
+            break
+        except ValueError:
+            momento = None
+    if momento is None:
+        return str(valor)
+    if len(str(valor)) > 10:
+        return momento.strftime("%d/%m/%Y %H:%M")
+    return momento.strftime("%d/%m/%Y")
 
 
 class PanelTablero(QWidget):
-    """Tablero de control: ventas, inventario, alertas y ultimos movimientos."""
+    """Tablero de control: ventas, inventario, alertas y ultimos movimientos.
+
+    Recibe los servicios ya armados por el contenedor: no instancia
+    repositorios, no conoce la base y no arma SQL.
+    """
 
     abrir_modulo = Signal(str)
 
-    def __init__(self, ventas, inventario, compras, terceros, usuario: str, parent=None):
+    def __init__(self, servicios, usuario: str, parent=None):
         super().__init__(parent)
-        self.ventas = ventas
-        self.inv = inventario
-        self.compras = compras
-        self.terceros = terceros
+        self.servicios = servicios
         self.usuario = usuario
         self._construir()
         self.refrescar()
@@ -99,17 +121,23 @@ class PanelTablero(QWidget):
         principal.addWidget(area)
 
     def refrescar(self) -> None:
+        """Pide los indicadores a los servicios del contenedor y los pinta."""
         hoy = date.today()
         inicio_mes = hoy.replace(day=1)
         dia_hoy = hoy.strftime("%Y-%m-%d")
         mes_desde = inicio_mes.strftime("%Y-%m-%d")
 
-        resumen_dia = self.ventas.resumen_periodo(dia_hoy, dia_hoy)
-        resumen_mes = self.ventas.resumen_periodo(mes_desde, dia_hoy)
-        compras_mes = self.compras.resumen_periodo(mes_desde, dia_hoy)
-        bajas = self.inv.stock_bajo()
-        agotados = self.inv.agotados()
-        clientes = self.terceros.listar_clientes()
+        ventas = self.servicios.consulta_ventas
+        inventario = self.servicios.consulta_inventario
+        reportes = self.servicios.reportes
+
+        # Una sola llamada al servicio arma todo lo del tablero.
+        resumen = reportes.resumen_tablero(dia_hoy, mes_desde)
+        resumen_dia = resumen["dia"]
+        resumen_mes = resumen["mes"]
+        compras_mes = resumen["compras_mes"]
+        bajas = resumen["bajas"]
+        agotados = resumen["agotados"]
 
         self.saludo.setText(
             f"Bienvenido, {self.usuario}. Resumen del negocio al "
@@ -127,19 +155,20 @@ class PanelTablero(QWidget):
             CONFIG.formatear_moneda(resumen_mes["utilidad"]),
             f"Compras del mes: {CONFIG.formatear_moneda(compras_mes['total'])}")
         self.tarjetas["productos"].actualizar(
-            str(self.inv.total_productos()),
-            f"{CONFIG.formatear_numero(self.inv.total_unidades(), 0)} unidades en bodega")
+            str(inventario.total_productos()),
+            f"{CONFIG.formatear_numero(inventario.total_unidades(), 0)} "
+            "unidades en bodega")
         self.tarjetas["valor_inventario"].actualizar(
-            CONFIG.formatear_moneda(self.inv.valor_inventario("costo")),
-            f"A la venta: {CONFIG.formatear_moneda(self.inv.valor_inventario('venta'))}")
+            CONFIG.formatear_moneda(inventario.valor_inventario("costo")),
+            f"A la venta: {CONFIG.formatear_moneda(inventario.valor_inventario('venta'))}")
         self.tarjetas["alertas"].actualizar(
             str(len(bajas)), "Productos por debajo del minimo")
         self.tarjetas["agotados"].actualizar(
             str(len(agotados)), "Productos sin existencias")
         self.tarjetas["clientes"].actualizar(
-            str(len(clientes)), "Clientes en la base de datos")
+            str(resumen["clientes"]), "Clientes en la base de datos")
 
-        facturas = self.ventas.listar(limite=12)
+        facturas = ventas.listar(limite=12)
         self.tabla_facturas.cargar(
             [[f["numero"], fecha_legible(f["fecha"]), f["cliente_nombre"], f["total"],
               f["forma_pago"]] for f in facturas], formato={3: "moneda"})
@@ -150,10 +179,10 @@ class PanelTablero(QWidget):
 
         self.tabla_dias.cargar(
             [[fecha_legible(d["dia"]), d["facturas"], d["total"]]
-             for d in self.ventas.ventas_por_dia(
+             for d in ventas.ventas_por_dia(
                  (hoy - timedelta(days=6)).strftime("%Y-%m-%d"), dia_hoy)],
             formato={1: "entero", 2: "moneda"})
 
         self.tabla_mov.cargar(
             [[fecha_legible(m["fecha"]), m["producto"], m["tipo"], m["cantidad"]]
-             for m in self.inv.movimientos(limite=12)], formato={3: "numero"})
+             for m in inventario.movimientos(limite=12)], formato={3: "numero"})
