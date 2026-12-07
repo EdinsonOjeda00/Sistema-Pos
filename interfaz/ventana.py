@@ -59,6 +59,10 @@ class VentanaPrincipal(QMainWindow):
         self.perfil = usuario["perfil"]
         self.permisos = PERMISOS_POR_PERFIL.get(self.perfil, ["panel"])
 
+        # Contenedor de dependencias: lo usan los paneles ya migrados. Convive
+        # con la capa de servicios antigua mientras se migra panel por panel.
+        self.contenedor = self._armar_contenedor()
+
         self.seguridad = Seguridad()
         self.inventario = Inventario()
         self.ventas = Ventas(inventario=self.inventario)
@@ -79,6 +83,30 @@ class VentanaPrincipal(QMainWindow):
         self.temporizador = QTimer(self)
         self.temporizador.timeout.connect(self._reloj)
         self.temporizador.start(30000)
+
+    # ---------------------------------------------------------- contenedor
+    @staticmethod
+    def _armar_contenedor():
+        """Arma el contenedor de dependencias sobre la misma base del sistema.
+
+        `crear_esquema=False` porque la base ya existe y `database.BD` es quien
+        la crea: el contenedor se conecta a la misma ruta, no a otra.
+        """
+        import os
+
+        from config import CONFIG
+        from contenedor import Ajustes, Contenedor
+
+        ajustes = Ajustes(
+            nombre=CONFIG.get("empresa_nombre", ""),
+            nit=CONFIG.get("empresa_nit", ""),
+            direccion=CONFIG.get("empresa_direccion", ""),
+            telefono=CONFIG.get("empresa_telefono", ""),
+            correo=CONFIG.get("empresa_correo", ""),
+            ciudad=CONFIG.get("empresa_ciudad", ""),
+            logo=CONFIG.get("empresa_logo", ""))
+        return Contenedor(os.path.dirname(os.path.abspath(CONFIG.ruta_bd)),
+                          ajustes=ajustes, crear_esquema=False)
 
     # ----------------------------------------------------------- estructura
     def _construir(self) -> None:
@@ -211,8 +239,8 @@ class VentanaPrincipal(QMainWindow):
         if clave in self.paneles:
             return self.paneles[clave]
         if clave == "panel":
-            panel = PanelTablero(self.ventas, self.inventario, self.compras,
-                                 self.terceros, self.usuario["nombre"])
+            # Tablero migrado al contenedor: recibe los servicios ya armados.
+            panel = PanelTablero(self.contenedor, self.usuario["nombre"])
             panel.abrir_modulo.connect(self.mostrar_modulo)
         elif clave == "facturacion":
             panel = PanelFacturacion(self.ventas, self.inventario, self.terceros,
@@ -331,8 +359,16 @@ class VentanaPrincipal(QMainWindow):
             self.seguridad.registrar(self.nombre_usuario, "Cierre de sesion",
                                      "SEGURIDAD", "Sesion finalizada")
             self.reiniciar = True
+            self._cerrar_contenedor()
             BD.cerrar()
             self.close()
+
+    def _cerrar_contenedor(self) -> None:
+        """Cierra la conexion del contenedor si llego a abrirse."""
+        try:
+            self.contenedor.cerrar()
+        except Exception:  # noqa: BLE001
+            pass
 
     def closeEvent(self, evento):  # noqa: N802
         if not getattr(self, "reiniciar", False):
@@ -341,5 +377,6 @@ class VentanaPrincipal(QMainWindow):
                 return
             self.seguridad.registrar(self.nombre_usuario, "Salida del sistema",
                                      "SEGURIDAD", "Aplicacion cerrada")
+        self._cerrar_contenedor()
         BD.cerrar()
         evento.accept()
