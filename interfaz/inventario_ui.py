@@ -328,9 +328,8 @@ class PanelEntradaMercancia(QWidget):
         self.entrada.returnPressed.connect(self._escanear)
         caja_escaneo.addWidget(self.entrada)
 
-        # Buscador inteligente: la lista se muestra aqui debajo, dentro del panel
-        self.buscador = BuscadorProductos(self, self.inv, caja_escaneo,
-                                          indice=caja_escaneo.count())
+        # Buscador inteligente por codigo o por nombre
+        self.buscador = BuscadorProductos(self.window(), self.inv)
         self.buscador.elegido.connect(self._producto_elegido)
         self.buscador.instalar_en(self.entrada, minimo=1)
 
@@ -640,12 +639,6 @@ class PanelInventario(QWidget):
         cambiar_precio.clicked.connect(self.cambiar_precio)
         historial = boton("Ver historial del producto", "secundario")
         historial.clicked.connect(self.ver_historial_producto)
-        eliminar = boton("Eliminar producto", "peligro")
-        eliminar.setToolTip("Borra el producto seleccionado. Pide confirmacion.")
-        eliminar.clicked.connect(self.eliminar_producto)
-        vaciar = boton("Vaciar catalogo de ejemplo", "aviso")
-        vaciar.setToolTip("Quita los 17 productos de demostracion, sin tocar los suyos.")
-        vaciar.clicked.connect(self.vaciar_ejemplo)
         exportar = boton("Exportar inventario", "secundario")
         exportar.clicked.connect(self.exportar)
         acciones.addWidget(nuevo)
@@ -653,8 +646,6 @@ class PanelInventario(QWidget):
         acciones.addWidget(ajuste)
         acciones.addWidget(cambiar_precio)
         acciones.addWidget(historial)
-        acciones.addWidget(eliminar)
-        acciones.addWidget(vaciar)
         acciones.addStretch()
         acciones.addWidget(exportar)
         caja.addLayout(acciones)
@@ -825,87 +816,6 @@ class PanelInventario(QWidget):
                                   producto=producto, usuario=self.usuario, parent=self)
         if dialogo.exec() == QDialog.Accepted:
             self.refrescar()
-
-    def eliminar_producto(self) -> None:
-        """Borra el producto seleccionado, avisando si tiene historial."""
-        producto = self.producto_seleccionado()
-        if not producto:
-            aviso(self, "Seleccione en la lista el producto que desea eliminar.")
-            return
-        tiene_historial = bool(self.inv.tiene_historial(producto["id"]))
-        if tiene_historial:
-            mensaje = (
-                f"'{producto['nombre']}' ya tiene ventas o compras registradas.\n\n"
-                "Para no danar las facturas anteriores, el sistema lo ocultara del "
-                "catalogo, la facturacion y el buscador, pero conservara su historial.\n\n"
-                "Desea continuar?")
-        else:
-            mensaje = (f"Se borrara definitivamente '{producto['nombre']}' del catalogo.\n\n"
-                       "Desea continuar?")
-        if not confirmar(self, mensaje, "Eliminar producto"):
-            return
-        try:
-            self.inv.eliminar_producto(producto["id"])
-        except (ErrorDatos, ErrorStock) as fallo:
-            error(self, str(fallo))
-            return
-        from database import BD
-        BD.ejecutar(
-            "INSERT INTO historial(fecha, usuario, accion, modulo, detalle) "
-            "VALUES(datetime('now','localtime'),?,?,?,?)",
-            (self.usuario, "Eliminacion de producto", "INVENTARIO",
-             f"{producto['codigo_barras']} {producto['nombre']}"))
-        self.refrescar()
-        aviso(self, f"Producto '{producto['nombre']}' "
-                    + ("ocultado del catalogo (conserva su historial)."
-                       if tiene_historial else "eliminado del catalogo."))
-
-    def vaciar_ejemplo(self) -> None:
-        """Borra de una sola vez los productos de demostracion."""
-        ejemplos = [p for p in self.inv.listar(solo_activos=False)
-                    if (p["codigo_barras"] or "").startswith("7702001")]
-        if not ejemplos:
-            aviso(self, "No quedan productos de ejemplo en el catalogo.")
-            return
-        detalle = "\n".join(f"  ·  {p['nombre']}" for p in ejemplos[:8])
-        if len(ejemplos) > 8:
-            detalle += f"\n  ·  ... y {len(ejemplos) - 8} mas"
-        if not confirmar(
-                self,
-                f"Se quitaran {len(ejemplos)} productos de DEMOSTRACION del catalogo:\n\n"
-                f"{detalle}\n\n"
-                "Los productos que usted haya registrado NO se tocan.\n\n"
-                "Desea continuar?", "Vaciar catalogo de ejemplo"):
-            return
-        # Se guardan los identificadores y si tienen historial ANTES de borrar,
-        # porque la lista cambia a medida que se eliminan productos.
-        plan = [(x["id"], self.inv.tiene_historial(x["id"])) for x in ejemplos]
-        borrados = 0
-        ocultados = 0
-        fallidos = 0
-        for producto_id, tiene in plan:
-            try:
-                self.inv.eliminar_producto(producto_id)
-                if tiene:
-                    ocultados += 1
-                else:
-                    borrados += 1
-            except Exception:  # noqa: BLE001
-                fallidos += 1
-        from database import BD
-        BD.ejecutar(
-            "INSERT INTO historial(fecha, usuario, accion, modulo, detalle) "
-            "VALUES(datetime('now','localtime'),?,?,?,?)",
-            (self.usuario, "Vaciado de catalogo de ejemplo", "INVENTARIO",
-             f"{borrados} borrados y {ocultados} ocultados"))
-        self.refrescar()
-        mensaje = (f"Catalogo de ejemplo vaciado.\n\n"
-                   f"Productos eliminados: {borrados}\n"
-                   f"Productos ocultados por tener historial: {ocultados}\n"
-                   + (f"No se pudieron tratar: {fallidos}\n" if fallidos else "")
-                   + "\nYa puede cargar su catalogo real con "
-                     "'Registrar producto nuevo'.")
-        aviso(self, mensaje)
 
     def ajustar(self) -> None:
         producto = self.producto_seleccionado()

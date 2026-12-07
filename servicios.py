@@ -453,37 +453,14 @@ class Inventario:
                 "Existencia inicial al crear el producto")
         return nuevo_id
 
-    def tiene_historial(self, producto_id: int) -> bool:
-        """True si el producto aparece en alguna factura o compra registrada."""
-        total = self.bd.escalar(
-            "SELECT (SELECT COUNT(*) FROM factura_detalle WHERE producto_id=?) + "
-            "(SELECT COUNT(*) FROM compra_detalle WHERE producto_id=?) + "
-            "(SELECT COUNT(*) FROM movimientos WHERE producto_id=? AND origen<>'INVENTARIO')",
-            (producto_id, producto_id, producto_id), 0)
-        return bool(total)
-
     def eliminar_producto(self, producto_id: int) -> None:
-        """
-        Quita un producto del catalogo.
-
-        Si nunca se vendio, no se compro ni tuvo movimientos, se borra de verdad.
-        Si tiene historial, se marca como inactivo: desaparece del catalogo, de la
-        facturacion y del buscador, pero sus facturas y movimientos siguen
-        cuadrando. Los movimientos iniciales de carga del catalogo no cuentan
-        como historial: esos si permiten el borrado definitivo.
-        """
-        if self.tiene_historial(producto_id):
-            self.bd.ejecutar("UPDATE productos SET activo=0, actualizado=? WHERE id=?",
-                             (ahora(), producto_id))
-            return
-        # Se retiran primero los registros que impiden el borrado (claves foraneas)
-        self.bd.ejecutar("DELETE FROM movimientos WHERE producto_id=?", (producto_id,))
-        self.bd.ejecutar("DELETE FROM productos WHERE id=?", (producto_id,))
-
-    def reactivar_producto(self, producto_id: int) -> None:
-        """Devuelve al catalogo un producto que estaba oculto."""
-        self.bd.ejecutar("UPDATE productos SET activo=1, actualizado=? WHERE id=?",
-                         (ahora(), producto_id))
+        usados = self.bd.escalar(
+            "SELECT (SELECT COUNT(*) FROM factura_detalle WHERE producto_id=?) + "
+            "(SELECT COUNT(*) FROM compra_detalle WHERE producto_id=?)", (producto_id, producto_id), 0)
+        if usados:
+            self.bd.ejecutar("UPDATE productos SET activo=0 WHERE id=?", (producto_id,))
+        else:
+            self.bd.ejecutar("DELETE FROM productos WHERE id=?", (producto_id,))
 
     def entrada_mercancia(self, lineas: list, usuario: str, referencia: str = "",
                           origen: str = "ENTRADA", origen_id: Optional[int] = None,
