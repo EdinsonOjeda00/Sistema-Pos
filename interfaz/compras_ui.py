@@ -162,9 +162,8 @@ class DialogoRecepcionCompra(QDialog):
         self.entrada.returnPressed.connect(self._escanear)
         caja_escaneo.addWidget(self.entrada)
 
-        # Buscador inteligente: la lista se muestra aqui debajo, dentro del panel
-        self.buscador = BuscadorProductos(self, self.inv, caja_escaneo,
-                                          indice=caja_escaneo.count())
+        # Buscador inteligente por codigo o por nombre
+        self.buscador = BuscadorProductos(self.window(), self.inv)
         self.buscador.elegido.connect(self._producto_elegido)
         self.buscador.instalar_en(self.entrada, minimo=1)
 

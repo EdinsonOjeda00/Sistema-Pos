@@ -425,9 +425,8 @@ class PanelFacturacion(QWidget):
         self.entrada.returnPressed.connect(self._escanear)
         caja_scan.addWidget(self.entrada)
 
-        # Buscador inteligente: la lista se muestra aqui debajo, dentro del panel
-        self.buscador = BuscadorProductos(self, self.inv, caja_scan,
-                                          indice=caja_scan.count())
+        # Buscador inteligente: se abre debajo del campo mientras se escribe
+        self.buscador = BuscadorProductos(self.window(), self.inv)
         self.buscador.elegido.connect(self._producto_elegido)
         self.buscador.instalar_en(self.entrada, minimo=1)
 
