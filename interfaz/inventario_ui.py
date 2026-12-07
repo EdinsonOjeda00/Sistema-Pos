@@ -666,7 +666,6 @@ class PanelInventario(QWidget):
         caja_alertas.addWidget(titulo_seccion("Productos con existencias bajas"))
         self.tabla_bajas = Tabla(["Codigo", "Producto", "Existencia", "Minimo",
                                   "Faltante sugerido", "Proveedor"])
-        caja_ alertas_placeholder = None
         caja_alertas.addWidget(self.tabla_bajas)
         caja_alertas.addWidget(titulo_seccion("Productos agotados"))
         self.tabla_agotados = Tabla(["Codigo", "Producto", "Categoria", "Minimo",
@@ -696,3 +695,288 @@ class PanelInventario(QWidget):
         self.tabs.addTab(pestana_mov, "Movimientos")
 
         QShortcut(QKeySequence("F2"), self, activated=lambda: self.nuevo_producto())
+
+    # ------------------------------------------------------------ refrescos
+    def refrescar(self) -> None:
+        categorias = ["Todas"] + self.inv.categorias()
+        actual = self.combo_categoria.currentText()
+        self.combo_categoria.blockSignals(True)
+        self.combo_categoria.clear()
+        self.combo_categoria.addItems(categorias)
+        indice = self.combo_categoria.findText(actual)
+        self.combo_categoria.setCurrentIndex(max(indice, 0))
+        self.combo_categoria.blockSignals(False)
+        self.refrescar_stock()
+        self.refrescar_alertas()
+        self.refrescar_movimientos()
+
+    def refrescar_stock(self) -> None:
+        filtro = self.busqueda.text().strip()
+        categoria = self.combo_categoria.currentText()
+        orden = {
+            "Ordenar por nombre": "nombre",
+            "Ordenar por codigo": "barras",
+            "Ordenar por marca": "marca",
+            "Ordenar por categoria": "categoria",
+            "Ordenar por existencia": "stock",
+            "Ordenar por precio": "precio",
+        }.get(self.combo_orden.currentText(), "nombre")
+        productos = self.inv.listar(filtro, categoria, orden=orden)
+        self.tabla.setRowCount(0)
+        valor_costo = 0.0
+        for p in productos:
+            fila = self.tabla.rowCount()
+            self.tabla.insertRow(fila)
+            valor_costo += float(p.get("stock") or 0) * float(p.get("costo") or 0)
+            self.tabla.setItem(fila, 0, QTableWidgetItem(str(p["codigo_barras"])))
+            self.tabla.setItem(fila, 1, QTableWidgetItem(p["nombre"]))
+            self.tabla.setItem(fila, 2, QTableWidgetItem(p.get("categoria") or ""))
+            self.tabla.setItem(fila, 3, QTableWidgetItem(p.get("marca") or ""))
+            self.tabla.setItem(fila, 4, QTableWidgetItem(
+                CONFIG.formatear_numero(p.get("stock") or 0, 2)))
+            self.tabla.setItem(fila, 5, QTableWidgetItem(
+                CONFIG.formatear_numero(p.get("stock_minimo") or 0, 2)))
+            self.tabla.setItem(fila, 6, QTableWidgetItem(
+                CONFIG.formatear_moneda(p.get("costo") or 0)))
+            self.tabla.setItem(fila, 7, QTableWidgetItem(
+                CONFIG.formatear_moneda(p.get("precio_venta") or 0)))
+            utilidad = float(p.get("precio_venta") or 0) - float(p.get("costo") or 0)
+            self.tabla.setItem(fila, 8, QTableWidgetItem(CONFIG.formatear_moneda(utilidad)))
+            self.tabla.setItem(fila, 9, QTableWidgetItem(p.get("ubicacion") or ""))
+        self.pie_stock.setText(f"{len(productos)} productos  ·  "
+                               f"Valor del inventario al costo: "
+                               f"{CONFIG.formatear_moneda(valor_costo)}")
+
+    def refrescar_alertas(self) -> None:
+        bajas = self.inv.stock_bajo()
+        self.tabla_bajas.setRowCount(0)
+        for p in bajas:
+            fila = self.tabla_bajas.rowCount()
+            self.tabla_bajas.insertRow(fila)
+            faltante = max(float(p.get("stock_minimo") or 0) * 2
+                           - float(p.get("stock") or 0), 0)
+            valores = [p["codigo_barras"], p["nombre"],
+                       CONFIG.formatear_numero(p.get("stock") or 0, 2),
+                       CONFIG.formatear_numero(p.get("stock_minimo") or 0, 2),
+                       CONFIG.formatear_numero(faltante, 2), p.get("proveedor") or ""]
+            for columna, valor in enumerate(valores):
+                self.tabla_bajas.setItem(fila, columna, QTableWidgetItem(str(valor)))
+
+        agotados = self.inv.agotados()
+        self.tabla_agotados.setRowCount(0)
+        for p in agotados:
+            fila = self.tabla_agotados.rowCount()
+            self.tabla_agotados.insertRow(fila)
+            valores = [p["codigo_barras"], p["nombre"], p.get("categoria") or "",
+                       CONFIG.formatear_numero(p.get("stock_minimo") or 0, 2),
+                       CONFIG.formatear_moneda(p.get("costo") or 0),
+                       CONFIG.formatear_moneda(p.get("precio_venta") or 0)]
+            for columna, valor in enumerate(valores):
+                self.tabla_agotados.setItem(fila, columna, QTableWidgetItem(str(valor)))
+
+    def refrescar_movimientos(self) -> None:
+        tipo = self.combo_tipo_mov.currentText()
+        movimientos = self.inv.movimientos(tipo=tipo, limite=400)
+        filtro = self.busqueda_mov.text().strip().lower()
+        self.tabla_mov.setRowCount(0)
+        for m in movimientos:
+            if filtro and filtro not in str(m.get("producto") or "").lower() \
+                    and filtro not in str(m.get("referencia") or "").lower():
+                continue
+            fila = self.tabla_mov.rowCount()
+            self.tabla_mov.insertRow(fila)
+            valores = [fecha_legible(m.get("fecha")), m.get("producto") or "",
+                       m.get("codigo_barras") or "", m.get("tipo") or "",
+                       CONFIG.formatear_numero(m.get("cantidad") or 0, 2),
+                       CONFIG.formatear_numero(m.get("saldo") or 0, 2),
+                       m.get("referencia") or "", m.get("usuario") or ""]
+            for columna, valor in enumerate(valores):
+                self.tabla_mov.setItem(fila, columna, QTableWidgetItem(str(valor)))
+
+    # ------------------------------------------------------------ acciones
+    def producto_seleccionado(self) -> dict:
+        fila = self.tabla.currentRow()
+        if fila < 0:
+            return None
+        codigo = self.tabla.item(fila, 0).text() if self.tabla.item(fila, 0) else ""
+        return self.inv.buscar_por_codigo(codigo)
+
+    def nuevo_producto(self) -> None:
+        from database import BD
+        proveedores = BD.todos("SELECT id, nombre FROM proveedores ORDER BY nombre")
+        dialogo = DialogoProducto(self.inv, self.inv.categorias(), proveedores,
+                                  usuario=self.usuario, parent=self)
+        if dialogo.exec() == QDialog.Accepted:
+            self.refrescar()
+
+    def editar_producto(self) -> None:
+        producto = self.producto_seleccionado()
+        if not producto:
+            aviso(self, "Seleccione un producto en la lista.")
+            return
+        from database import BD
+        proveedores = BD.todos("SELECT id, nombre FROM proveedores ORDER BY nombre")
+        dialogo = DialogoProducto(self.inv, self.inv.categorias(), proveedores,
+                                  producto=producto, usuario=self.usuario, parent=self)
+        if dialogo.exec() == QDialog.Accepted:
+            self.refrescar()
+
+    def ajustar(self) -> None:
+        producto = self.producto_seleccionado()
+        if not producto:
+            aviso(self, "Seleccione el producto al que desea ajustar la existencia.")
+            return
+        from PySide6.QtWidgets import QInputDialog
+        cantidad, aceptado = QInputDialog.getDouble(
+            self, "Ajustar existencia",
+            f"{producto['nombre']}\nExistencia actual: "
+            f"{CONFIG.formatear_numero(producto['stock'], 2)}\n\nNueva existencia:",
+            float(producto["stock"]), -999999, 999999, 2)
+        if not aceptado:
+            return
+        from PySide6.QtWidgets import QInputDialog as QID
+        motivo, aceptado = QID.getText(self, "Ajustar existencia", "Motivo del ajuste:")
+        if not aceptado:
+            return
+        try:
+            self.inv.ajustar_inventario(producto["id"], cantidad, self.usuario,
+                                        motivo or "Ajuste manual")
+        except (ErrorDatos, ErrorStock) as fallo:
+            error(self, str(fallo))
+            return
+        self.refrescar()
+
+    def cambiar_precio(self) -> None:
+        producto = self.producto_seleccionado()
+        if not producto:
+            aviso(self, "Seleccione un producto.")
+            return
+        from PySide6.QtWidgets import QInputDialog
+        precio, aceptado = QInputDialog.getDouble(
+            self, "Cambiar precio de venta",
+            f"{producto['nombre']}\nPrecio actual: "
+            f"{CONFIG.formatear_moneda(producto['precio_venta'])}\n\nNuevo precio:",
+            float(producto["precio_venta"]), 0, 9_999_999_999, 2)
+        if not aceptado:
+            return
+        datos = dict(producto)
+        datos["precio_venta"] = precio
+        try:
+            self.inv.guardar_producto(datos, producto["id"])
+        except (ErrorDatos, ErrorStock) as fallo:
+            error(self, str(fallo))
+            return
+        self.refrescar()
+
+    def ver_historial_producto(self) -> None:
+        producto = self.producto_seleccionado()
+        if not producto:
+            aviso(self, "Seleccione un producto.")
+            return
+        DialogoHistorialProducto(self.inv, producto, parent=self).exec()
+
+    def actualizar_proveedores(self) -> None:
+        self.refrescar()
+
+    def vaciar_catalogo_demo(self) -> None:
+        """Borra el catalogo de ejemplo sin tocar los productos reales."""
+        import os
+        from database import BD
+        from infraestructura.persistencia.conexion import ConexionSqlite
+        from infraestructura.persistencia.limpiar_demo import LimpiadorCatalogoDemo
+        from infraestructura.persistencia.repositorio_productos import (
+            RepositorioProductosSqlite)
+        # El limpiador necesita el repositorio de productos (tiene_historial),
+        # no la fachada: se arma sobre la misma base, sin que el panel la conozca.
+        conexion = ConexionSqlite(os.path.abspath(BD.ruta))
+        repositorio = RepositorioProductosSqlite(conexion)
+        limpiador = LimpiadorCatalogoDemo(conexion, repositorio)
+        estado = limpiador.contar()
+        if not estado["marcados"]:
+            aviso(self, "No hay productos marcados como catalogo de ejemplo.\n\n"
+                        "Los productos de demostracion se marcan con su codigo; "
+                        "sin esa marca el sistema no borra nada.")
+            return
+        detalle = (f"Productos de ejemplo marcados: {estado['marcados']}\n"
+                   f"  · Se borraran (sin historial): {estado['eliminables']}\n"
+                   f"  · Se conservaran desactivados (con historial): "
+                   f"{estado['con_historial']}")
+        if not confirmar(self, detalle + "\n\nDesea continuar?\n\n"
+                         "Los productos reales no se tocan."):
+            return
+        try:
+            resultado = limpiador.ejecutar(self.usuario, confirmado=True)
+        except Exception as fallo:  # noqa: BLE001
+            error(self, str(fallo))
+            return
+        self.refrescar()
+        aviso(self, f"Catalogo de ejemplo vaciado.\n\n"
+                    f"Eliminados: {resultado['eliminados']}\n"
+                    f"Desactivados por tener historial: {resultado['desactivados']}\n"
+                    f"Productos reales conservados: {resultado['conservados']}")
+
+    def exportar(self) -> None:
+        from interfaz.reportes_ui import DialogoExportar
+        DialogoExportar(self, "Inventario disponible",
+                        ["Codigo", "Producto", "Categoria", "Marca", "Existencia",
+                         "Minimo", "Costo", "Precio", "Valor al costo"],
+                        [[p["codigo_barras"], p["nombre"], p["categoria"], p["marca"],
+                          p["stock"], p["stock_minimo"], p["costo"], p["precio_venta"],
+                          float(p["stock"]) * float(p["costo"])]
+                         for p in self.inv.listar()],
+                        subtitulo="Inventario disponible a la fecha",
+                        totales={"Valor del inventario al costo":
+                                 self.inv.valor_inventario("costo"),
+                                 "Valor del inventario a la venta":
+                                 self.inv.valor_inventario("venta")}).exec()
+
+
+class DialogoHistorialProducto(QDialog):
+    """Historial completo de entradas y salidas de un producto."""
+
+    def __init__(self, inventario, producto: dict, parent=None):
+        super().__init__(parent)
+        self.inv = inventario
+        self.producto = producto
+        self._construir()
+
+    def _construir(self) -> None:
+        self.setWindowTitle(f"Historial de {self.producto['nombre']}")
+        self.setMinimumSize(880, 620)
+        self.setStyleSheet(E.HOJA)
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(18, 16, 18, 16)
+        caja.setSpacing(10)
+
+        encabezado = QLabel(f"{self.producto['nombre']}  ·  "
+                            f"Codigo {self.producto['codigo_barras']}")
+        encabezado.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {E.AZUL};")
+        caja.addWidget(encabezado)
+
+        self.tabla = Tabla(["Fecha", "Tipo", "Cantidad", "Saldo", "Costo",
+                            "Referencia", "Origen", "Usuario", "Observacion"])
+        caja.addWidget(self.tabla, 1)
+
+        cerrar = boton("Cerrar", "secundario")
+        cerrar.clicked.connect(self.accept)
+        fila = QHBoxLayout()
+        fila.addStretch()
+        fila.addWidget(cerrar)
+        caja.addLayout(fila)
+
+        self._cargar()
+
+    def _cargar(self) -> None:
+        movimientos = self.inv.historial_producto(self.producto["id"])
+        self.tabla.setRowCount(0)
+        for m in movimientos:
+            fila = self.tabla.rowCount()
+            self.tabla.insertRow(fila)
+            valores = [fecha_legible(m.get("fecha")), m.get("tipo") or "",
+                       CONFIG.formatear_numero(m.get("cantidad") or 0, 2),
+                       CONFIG.formatear_numero(m.get("saldo") or 0, 2),
+                       CONFIG.formatear_moneda(m.get("costo_unitario") or 0),
+                       m.get("referencia") or "", m.get("origen") or "",
+                       m.get("usuario") or "", m.get("observacion") or ""]
+            for columna, valor in enumerate(valores):
+                self.tabla.setItem(fila, columna, QTableWidgetItem(str(valor)))
