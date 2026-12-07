@@ -158,11 +158,24 @@ SENTENCIAS = [
 
 
 # Codigos del catalogo de ejemplo con el que se prueba el sistema.
-# Se listan aqui, en un solo lugar, para que el marcado y el borrado usen
-# exactamente el mismo criterio y ninguno lo adivine por su cuenta.
+# Son los mismos barcos que crea servicios._cargar_demo: si alla cambian, hay
+# que cambiarlos aqui tambien, porque el marcado y el borrado se apoyan en esta
+# lista. Se listan en un solo lugar para que ninguno lo adivine por su cuenta.
 CODIGOS_DEMO = (
-    "DEMO001", "DEMO002", "DEMO003", "DEMO004", "DEMO005",
-    "EJEMPLO-AC-12", "EJEMPLO-AC-18", "EJEMPLO-REF-01",
+    # Aires acondicionados
+    "7702001000011", "7702001000028",
+    # Refrigeracion
+    "7702002000010", "7702002000027",
+    # Refrigerantes
+    "7702003000019", "7702003000026",
+    # Repuestos
+    "7702004000018", "7702004000025", "7702004000032",
+    # Herramientas
+    "7702005000017", "7702005000024", "7702005000031",
+    # Accesorios
+    "7702006000016", "7702006000023",
+    # Ferreteria
+    "7702007000015", "7702007000022", "7702007000039",
 )
 
 
