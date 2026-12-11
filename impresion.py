@@ -199,6 +199,7 @@ class DocumentoFactura(BaseDocTemplate):
         self.formato = formato
         self.escala = escala / 100.0 if escala > 5 else escala
         self.titulo_documento = titulo
+        self.es_cotizacion = "cotiz" in titulo.lower()
         super().__init__(ruta, pagesize=(ancho, alto),
                          leftMargin=izq, rightMargin=der, topMargin=sup,
                          bottomMargin=inf, title=titulo,
@@ -218,7 +219,9 @@ class DocumentoFactura(BaseDocTemplate):
             lienzo.saveState()
             lienzo.translate(0, doc.pagesize[1] * (1 - self.escala))
             lienzo.scale(self.escala, self.escala)
-        pie = CONFIG.get("mensaje_pie", "")
+        pie = ("Cotizacion comercial sujeta a vigencia y disponibilidad."
+               if getattr(self, "es_cotizacion", False)
+               else CONFIG.get("mensaje_pie", ""))
         if pie and not es_tirilla(self.formato):
             lienzo.saveState()
             lienzo.setFont(_FUENTES["normal"], 7.5)
@@ -239,10 +242,15 @@ def _bloque_encabezado(factura: dict, est: dict, ancho: float, compacto: bool) -
         Paragraph(f"Tel. {_esc(CONFIG.get('empresa_telefono', ''))}  |  "
                   f"{_esc(CONFIG.get('empresa_correo', ''))}", est["dato"]),
     ]
+    es_cot = bool(factura.get("es_cotizacion"))
     derecha = [
-        Paragraph("FACTURA DE VENTA", est["titulo_doc"]),
+        Paragraph("COTIZACION COMERCIAL" if es_cot else "FACTURA DE VENTA",
+                  est["titulo_doc"]),
         Paragraph(_esc(factura["numero"]), est["numero_doc"]),
         Paragraph(f"Fecha: {_esc(fecha_legible(factura.get('fecha')))}", est["dato_der"]),
+        (Paragraph(f"Vigencia: {_esc(fecha_legible(factura.get('fecha_vencimiento')))}",
+                   est["dato_der"])
+         if es_cot and factura.get("fecha_vencimiento") else None),
         Paragraph(f"Estado: {_esc(factura.get('estado', 'Pagada'))}", est["dato_der"]),
     ]
     derecha = [p for p in derecha if p is not None]
@@ -521,9 +529,15 @@ def generar_factura_pdf(factura: dict, ruta_salida: str, formato: Optional[str] 
         elementos.append(totales)
 
     elementos.append(Spacer(1, 2 * MM))
-    etiqueta_pago = Paragraph(
-        f"Forma de pago: <b>{_esc(factura.get('forma_pago', ''))}</b>", est["dato"])
-    elementos.append(etiqueta_pago)
+    if factura.get("es_cotizacion"):
+        if factura.get("condiciones_comerciales"):
+            elementos.append(Paragraph(
+                f"<b>Condiciones comerciales:</b> "
+                f"{_esc(factura.get('condiciones_comerciales'))}", est["dato"]))
+    else:
+        etiqueta_pago = Paragraph(
+            f"Forma de pago: <b>{_esc(factura.get('forma_pago', ''))}</b>", est["dato"])
+        elementos.append(etiqueta_pago)
 
     if incluir_barras and not compacto:
         codigo = _texto_barras(factura.get("numero", ""), ancho * 0.5)
@@ -551,11 +565,12 @@ def generar_factura_pdf(factura: dict, ruta_salida: str, formato: Optional[str] 
     return ruta_salida
 
 
-def generar_cotizacion_pdf(factura: dict, ruta_salida: str, **kw) -> str:
-    """Reutiliza el diseno de factura cambiando el titulo del documento."""
-    copia = dict(factura)
-    copia["estado"] = "Cotizacion"
-    return generar_factura_pdf(copia, ruta_salida, **kw)
+def generar_cotizacion_pdf(cotizacion: dict, ruta_salida: str, **kw) -> str:
+    """Genera un PDF comercial de cotizacion con logotipo, vigencia y condiciones."""
+    copia = dict(cotizacion)
+    copia["es_cotizacion"] = True
+    copia.setdefault("estado", "Pendiente")
+    return generar_factura_pdf(copia, ruta_salida, titulo="Cotizacion comercial", **kw)
 
 
 # ------------------------------------------------------------ vista previa
@@ -569,7 +584,10 @@ def dibujar_vista_previa(factura: dict, ancho: int = 620, formato: Optional[str]
 
     carpeta = tempfile.mkdtemp(prefix="vista_factura_")
     pdf = os.path.join(carpeta, "vista.pdf")
-    generar_factura_pdf(factura, pdf, formato=formato)
+    if factura.get("es_cotizacion"):
+        generar_cotizacion_pdf(factura, pdf, formato=formato)
+    else:
+        generar_factura_pdf(factura, pdf, formato=formato)
     imagenes = []
     documento = pdfium.PdfDocument(pdf)
     escala = ancho / 612.0

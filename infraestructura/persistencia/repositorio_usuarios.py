@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import os
 from datetime import datetime
 from typing import Optional
 
@@ -12,8 +14,29 @@ NOMBRE_INICIAL = "Administrador del sistema"
 
 
 def cifrar_clave(clave: str) -> str:
-    """Hash de la contrasena. Nunca se guarda en claro."""
-    return hashlib.sha256(("sif_" + clave).encode("utf-8")).hexdigest()
+    """Hash seguro PBKDF2-HMAC-SHA256 con sal aleatoria. Nunca guarda en claro."""
+    sal = os.urandom(16).hex()
+    derivado = hashlib.pbkdf2_hmac(
+        "sha256", clave.encode("utf-8"), bytes.fromhex(sal), 120_000
+    ).hex()
+    return f"pbkdf2_sha256${sal}${derivado}"
+
+
+def verificar_clave(clave: str, hash_guardado: str) -> bool:
+    """Verifica PBKDF2 y mantiene compatibilidad con hashes SHA-256 heredados."""
+    if not hash_guardado:
+        return False
+    if hash_guardado.startswith("pbkdf2_sha256$"):
+        partes = hash_guardado.split("$")
+        if len(partes) != 3:
+            return False
+        _, sal, esperado = partes
+        derivado = hashlib.pbkdf2_hmac(
+            "sha256", clave.encode("utf-8"), bytes.fromhex(sal), 120_000
+        ).hex()
+        return hmac.compare_digest(derivado, esperado)
+    legado = hashlib.sha256(("sif_" + clave).encode("utf-8")).hexdigest()
+    return hmac.compare_digest(legado, hash_guardado)
 
 
 class RepositorioUsuariosSqlite:
@@ -36,8 +59,12 @@ class RepositorioUsuariosSqlite:
     def autenticar(self, usuario: str, clave: str) -> Optional[dict]:
         fila = self.conexion.consultar_uno(
             "SELECT * FROM usuarios WHERE usuario=? AND activo=1", (usuario,))
-        if not fila or fila["clave_hash"] != cifrar_clave(clave):
+        if not fila or not verificar_clave(clave, fila["clave_hash"]):
             return None
+        if not str(fila["clave_hash"]).startswith("pbkdf2_sha256$"):
+            self.conexion.ejecutar(
+                "UPDATE usuarios SET clave_hash=? WHERE id=?",
+                (cifrar_clave(clave), fila["id"]))
         return fila
 
     def listar(self) -> list:

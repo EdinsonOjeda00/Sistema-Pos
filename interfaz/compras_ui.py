@@ -7,7 +7,7 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QFormLayout,
                                QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
 from config import CONFIG
 from interfaz import estilo as E
@@ -35,32 +35,49 @@ class DialogoProveedor(QDialog):
         formulario = QFormLayout()
         formulario.setSpacing(9)
         self.campo_nombre = QLineEdit()
+        self.combo_tipo_id = QComboBox()
+        self.combo_tipo_id.addItems(["NIT", "CC", "CE", "Pasaporte"])
         self.campo_identificacion = QLineEdit()
         self.campo_contacto = QLineEdit()
         self.campo_telefono = QLineEdit()
         self.campo_correo = QLineEdit()
         self.campo_direccion = QLineEdit()
         self.campo_ciudad = QLineEdit()
+        self.campo_regimen = QLineEdit()
+        self.combo_condiciones = QComboBox()
+        self.combo_condiciones.addItems(["Contado", "Credito 15 dias", "Credito 30 dias",
+                                         "Credito 60 dias", "Otro"])
+        self.spin_dias = QSpinBox()
+        self.spin_dias.setRange(0, 365)
+        self.spin_dias.setSuffix(" dias")
         self.campo_notas = QLineEdit()
         for etiqueta, widget in (("Nombre o razon social *", self.campo_nombre),
+                                 ("Tipo identificacion", self.combo_tipo_id),
                                  ("Identificacion / NIT", self.campo_identificacion),
                                  ("Persona de contacto", self.campo_contacto),
                                  ("Telefono", self.campo_telefono),
                                  ("Correo electronico", self.campo_correo),
                                  ("Direccion", self.campo_direccion),
                                  ("Ciudad", self.campo_ciudad),
+                                 ("Regimen tributario", self.campo_regimen),
+                                 ("Condiciones de pago", self.combo_condiciones),
+                                 ("Dias de credito", self.spin_dias),
                                  ("Notas", self.campo_notas)):
             formulario.addRow(etiqueta, widget)
         caja.addLayout(formulario)
 
         if proveedor:
             self.campo_nombre.setText(proveedor.get("nombre", ""))
+            self.combo_tipo_id.setCurrentText(proveedor.get("tipo_identificacion", "NIT") or "NIT")
             self.campo_identificacion.setText(proveedor.get("identificacion", "") or "")
             self.campo_contacto.setText(proveedor.get("contacto", "") or "")
             self.campo_telefono.setText(proveedor.get("telefono", "") or "")
             self.campo_correo.setText(proveedor.get("correo", "") or "")
             self.campo_direccion.setText(proveedor.get("direccion", "") or "")
             self.campo_ciudad.setText(proveedor.get("ciudad", "") or "")
+            self.campo_regimen.setText(proveedor.get("regimen", "") or "")
+            self.combo_condiciones.setCurrentText(proveedor.get("condiciones_pago", "Contado") or "Contado")
+            self.spin_dias.setValue(int(proveedor.get("dias_credito") or 0))
             self.campo_notas.setText(proveedor.get("notas", "") or "")
 
         pie = QHBoxLayout()
@@ -77,12 +94,16 @@ class DialogoProveedor(QDialog):
     def _guardar(self) -> None:
         datos = {
             "nombre": self.campo_nombre.text().strip(),
+            "tipo_identificacion": self.combo_tipo_id.currentText(),
             "identificacion": self.campo_identificacion.text().strip(),
             "contacto": self.campo_contacto.text().strip(),
             "telefono": self.campo_telefono.text().strip(),
             "correo": self.campo_correo.text().strip(),
             "direccion": self.campo_direccion.text().strip(),
             "ciudad": self.campo_ciudad.text().strip(),
+            "regimen": self.campo_regimen.text().strip(),
+            "condiciones_pago": self.combo_condiciones.currentText(),
+            "dias_credito": self.spin_dias.value(),
             "notas": self.campo_notas.text().strip(),
         }
         try:
@@ -136,11 +157,14 @@ class DialogoRecepcionCompra(QDialog):
         self.fecha = QDateEdit()
         self.fecha.setCalendarPopup(True)
         self.fecha.setDate(__import__("PySide6.QtCore", fromlist=["QDate"]).QDate.currentDate())
+        self.combo_tipo = QComboBox()
+        self.combo_tipo.addItems(["Compra", "Orden"])
         self.combo_pago = QComboBox()
         self.combo_pago.addItems(["Efectivo", "Transferencia", "Credito", "Otro"])
         self.campo_observaciones = QLineEdit()
         self.campo_observaciones.setPlaceholderText("Observaciones")
 
+        caja_datos.addWidget(campo("Tipo", self.combo_tipo))
         caja_datos.addWidget(campo("Proveedor *", self.combo_proveedor), 2)
         caja_datos.addWidget(nuevo)
         caja_datos.addWidget(campo("Factura del proveedor", self.campo_factura), 1)
@@ -308,7 +332,9 @@ class DialogoRecepcionCompra(QDialog):
             aviso(self, "Escanee al menos un producto recibido.")
             return
         proveedor = self.terceros.obtener_proveedor(proveedor_id)
+        tipo = self.combo_tipo.currentText()
         datos = {
+            "tipo": tipo,
             "proveedor_id": proveedor_id,
             "proveedor_nombre": proveedor["nombre"],
             "factura_proveedor": self.campo_factura.text().strip(),
@@ -317,18 +343,18 @@ class DialogoRecepcionCompra(QDialog):
             "forma_pago": self.combo_pago.currentText(),
             "observaciones": self.campo_observaciones.text().strip(),
         }
-        if not confirmar(self, "Se ingresara la mercancia al inventario y se registrara "
-                               "la compra. Desea continuar?"):
+        aviso_txt = ("Se registrara la orden de compra en estado Pendiente (sin afectar stock aun)."
+                     if tipo == "Orden"
+                     else "Se ingresara la mercancia al inventario y se registrara la compra.")
+        if not confirmar(self, aviso_txt + " Desea continuar?"):
             return
         try:
             resultado = self.compras.guardar_compra(datos, self.lineas, self.usuario)
         except (ErrorDatos, ErrorStock) as fallo:
             error(self, str(fallo))
             return
-        aviso(self, f"Compra {resultado['numero']} registrada.\n"
-                    f"Total: {CONFIG.formatear_moneda(resultado['total'])}\n"
-                    "El inventario quedó actualizado y los costos de los productos "
-                    "se actualizaron con el ultimo costo de compra.")
+        aviso(self, f"{tipo} {resultado['numero']} registrada ({resultado['estado']}).\n"
+                    f"Total: {CONFIG.formatear_moneda(resultado['total'])}")
         self.accept()
 
 
@@ -361,19 +387,22 @@ class PanelCompras(QWidget):
         filtros.addWidget(nueva)
         principal.addLayout(filtros)
 
-        self.tabla = Tabla(["Numero", "Fecha", "Proveedor", "Factura proveedor",
-                            "Subtotal", "Impuesto", "Total", "Forma de pago", "Usuario"])
+        self.tabla = Tabla(["Numero", "Tipo", "Fecha", "Proveedor", "Factura proveedor",
+                            "Subtotal", "Impuesto", "Total", "Forma de pago", "Estado", "Usuario"])
         self.tabla.cellDoubleClicked.connect(lambda *_: self.ver_detalle())
         principal.addWidget(self.tabla, 1)
 
         pie = QHBoxLayout()
-        detalle = boton("Ver detalle de la compra", "secundario")
+        detalle = boton("Ver detalle", "secundario")
         detalle.clicked.connect(self.ver_detalle)
+        recibir_orden = boton("Recibir orden pendiente", "exito")
+        recibir_orden.clicked.connect(self.recibir_orden_pendiente)
         proveedores = boton("Administrar proveedores", "secundario")
         proveedores.clicked.connect(self.abrir_proveedores)
         exportar = boton("Exportar compras", "secundario")
         exportar.clicked.connect(self.exportar)
         pie.addWidget(detalle)
+        pie.addWidget(recibir_orden)
         pie.addWidget(proveedores)
         pie.addStretch()
         pie.addWidget(exportar)
@@ -386,13 +415,35 @@ class PanelCompras(QWidget):
     def refrescar(self) -> None:
         compras = self.compras.listar(filtro=self.busqueda.text().strip())
         self._ids = [c["id"] for c in compras]
-        filas = [[c["numero"], fecha_legible(c["fecha"]), c["proveedor_nombre"],
-                  c["factura_proveedor"], c["subtotal"], c["impuesto_valor"], c["total"],
-                  c["forma_pago"], c["usuario"]] for c in compras]
-        self.tabla.cargar(filas, formato={4: "moneda", 5: "moneda", 6: "moneda"})
+        filas = [[c["numero"], c.get("tipo", "Compra"), fecha_legible(c["fecha"]),
+                  c["proveedor_nombre"], c["factura_proveedor"], c["subtotal"],
+                  c["impuesto_valor"], c["total"], c["forma_pago"],
+                  c.get("estado", "Recibida"), c["usuario"]] for c in compras]
+        self.tabla.cargar(filas, formato={5: "moneda", 6: "moneda", 7: "moneda"})
         total = sum(float(c["total"]) for c in compras)
-        self.etiqueta_total.setText(f"{len(compras)} compras  ·  Total "
+        self.etiqueta_total.setText(f"{len(compras)} registros  ·  Total "
                                     f"{CONFIG.formatear_moneda(total)}")
+
+    def recibir_orden_pendiente(self) -> None:
+        fila = self.tabla.currentRow()
+        if fila < 0 or fila >= len(self._ids):
+            aviso(self, "Seleccione una orden de compra pendiente.")
+            return
+        compra = self.compras.obtener(self._ids[fila])
+        if compra.get("estado") == "Recibida":
+            aviso(self, "Esta compra ya fue recibida en inventario.")
+            return
+        from interfaz.comunes import pregunta_texto
+        fac = pregunta_texto(self, "Recibir orden de compra",
+                             f"Numero de factura del proveedor para {compra['numero']} (opcional):")
+        try:
+            self.compras.recibir_orden(compra["id"], self.usuario, fac or "")
+        except Exception as exc:  # noqa: BLE001
+            error(self, str(exc))
+            return
+        self.refrescar()
+        self.cambio.emit()
+        aviso(self, f"Orden {compra['numero']} recibida. Existencias y costos actualizados.")
 
     def nueva_compra(self) -> None:
         dialogo = DialogoRecepcionCompra(self.compras, self.inv, self.terceros,

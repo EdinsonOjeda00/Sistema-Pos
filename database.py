@@ -13,216 +13,9 @@ from datetime import datetime, date, timedelta
 from typing import Any, Iterable, Optional
 
 from config import CONFIG
+from infraestructura.persistencia import esquema
 
-ESQUEMA = [
-    # ------------------------------------------------------------ usuarios
-    """
-    CREATE TABLE IF NOT EXISTS usuarios (
-        id            INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario       TEXT NOT NULL UNIQUE,
-        clave_hash    TEXT NOT NULL,
-        nombre        TEXT NOT NULL,
-        perfil        TEXT NOT NULL DEFAULT 'vendedor',
-        activo        INTEGER NOT NULL DEFAULT 1,
-        creado        TEXT NOT NULL
-    )
-    """,
-    # ----------------------------------------------------------- categorias
-    """
-    CREATE TABLE IF NOT EXISTS categorias (
-        id     INTEGER PRIMARY KEY AUTOINCREMENT,
-        nombre TEXT NOT NULL UNIQUE,
-        padre  INTEGER REFERENCES categorias(id)
-    )
-    """,
-    # ------------------------------------------------------------ productos
-    """
-    CREATE TABLE IF NOT EXISTS productos (
-        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-        codigo_barras      TEXT NOT NULL UNIQUE,
-        codigo_interno     TEXT,
-        nombre             TEXT NOT NULL,
-        descripcion        TEXT DEFAULT '',
-        categoria          TEXT DEFAULT 'General',
-        marca              TEXT DEFAULT '',
-        referencia         TEXT DEFAULT '',
-        unidad             TEXT DEFAULT 'Unidad',
-        costo              REAL NOT NULL DEFAULT 0,
-        precio_venta       REAL NOT NULL DEFAULT 0,
-        impuesto_tarifa    REAL NOT NULL DEFAULT 19,
-        stock              REAL NOT NULL DEFAULT 0,
-        stock_minimo       REAL NOT NULL DEFAULT 5,
-        ubicacion          TEXT DEFAULT '',
-        proveedor_id       INTEGER REFERENCES proveedores(id),
-        activo             INTEGER NOT NULL DEFAULT 1,
-        creado             TEXT NOT NULL,
-        actualizado        TEXT
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_prod_barras ON productos(codigo_barras)",
-    "CREATE INDEX IF NOT EXISTS idx_prod_nombre ON productos(nombre)",
-    # ------------------------------------------------------------ clientes
-    """
-    CREATE TABLE IF NOT EXISTS clientes (
-        id              INTEGER PRIMARY KEY AUTOINCREMENT,
-        identificacion  TEXT DEFAULT '',
-        nombre          TEXT NOT NULL,
-        telefono        TEXT DEFAULT '',
-        direccion       TEXT DEFAULT '',
-        correo          TEXT DEFAULT '',
-        ciudad          TEXT DEFAULT '',
-        tipo            TEXT DEFAULT 'Cliente',
-        cupo_credito    REAL DEFAULT 0,
-        notas           TEXT DEFAULT '',
-        creado          TEXT NOT NULL
-    )
-    """,
-    # ---------------------------------------------------------- proveedores
-    """
-    CREATE TABLE IF NOT EXISTS proveedores (
-        id              INTEGER PRIMARY KEY AUTOINCREMENT,
-        identificacion  TEXT DEFAULT '',
-        nombre          TEXT NOT NULL,
-        contacto        TEXT DEFAULT '',
-        telefono        TEXT DEFAULT '',
-        direccion       TEXT DEFAULT '',
-        correo          TEXT DEFAULT '',
-        ciudad          TEXT DEFAULT '',
-        notas           TEXT DEFAULT '',
-        creado          TEXT NOT NULL
-    )
-    """,
-    # ---------------------------------------------------------- movimientos
-    """
-    CREATE TABLE IF NOT EXISTS movimientos (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        fecha          TEXT NOT NULL,
-        producto_id    INTEGER NOT NULL REFERENCES productos(id),
-        tipo           TEXT NOT NULL,
-        cantidad       REAL NOT NULL,
-        saldo          REAL NOT NULL,
-        costo_unitario REAL DEFAULT 0,
-        referencia     TEXT DEFAULT '',
-        origen         TEXT DEFAULT '',
-        origen_id      INTEGER,
-        usuario        TEXT DEFAULT '',
-        observacion    TEXT DEFAULT ''
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_mov_producto ON movimientos(producto_id)",
-    "CREATE INDEX IF NOT EXISTS idx_mov_fecha ON movimientos(fecha)",
-    # ------------------------------------------------------------- facturas
-    """
-    CREATE TABLE IF NOT EXISTS facturas (
-        id                INTEGER PRIMARY KEY AUTOINCREMENT,
-        numero            TEXT NOT NULL UNIQUE,
-        fecha             TEXT NOT NULL,
-        cliente_id        INTEGER REFERENCES clientes(id),
-        cliente_nombre    TEXT NOT NULL,
-        cliente_doc       TEXT DEFAULT '',
-        cliente_tel       TEXT DEFAULT '',
-        cliente_dir       TEXT DEFAULT '',
-        cliente_correo    TEXT DEFAULT '',
-        subtotal          REAL NOT NULL DEFAULT 0,
-        descuento_valor   REAL NOT NULL DEFAULT 0,
-        descuento_pct     REAL NOT NULL DEFAULT 0,
-        impuesto_valor    REAL NOT NULL DEFAULT 0,
-        impuesto_tarifa   REAL NOT NULL DEFAULT 0,
-        total             REAL NOT NULL DEFAULT 0,
-        costo_total       REAL NOT NULL DEFAULT 0,
-        utilidad          REAL NOT NULL DEFAULT 0,
-        forma_pago        TEXT DEFAULT 'Efectivo',
-        estado            TEXT DEFAULT 'Pagada',
-        observaciones     TEXT DEFAULT '',
-        usuario           TEXT DEFAULT '',
-        anulada           INTEGER NOT NULL DEFAULT 0,
-        creado            TEXT NOT NULL
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_fac_fecha ON facturas(fecha)",
-    """
-    CREATE TABLE IF NOT EXISTS factura_detalle (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        factura_id     INTEGER NOT NULL REFERENCES facturas(id) ON DELETE CASCADE,
-        producto_id    INTEGER NOT NULL REFERENCES productos(id),
-        codigo_barras  TEXT DEFAULT '',
-        descripcion    TEXT NOT NULL,
-        unidad         TEXT DEFAULT 'Unidad',
-        cantidad       REAL NOT NULL,
-        precio_unitario REAL NOT NULL,
-        descuento_pct  REAL NOT NULL DEFAULT 0,
-        impuesto_tarifa REAL NOT NULL DEFAULT 0,
-        subtotal       REAL NOT NULL DEFAULT 0,
-        impuesto_valor REAL NOT NULL DEFAULT 0,
-        total          REAL NOT NULL DEFAULT 0,
-        costo_unitario REAL NOT NULL DEFAULT 0
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS idx_det_factura ON factura_detalle(factura_id)",
-    # ------------------------------------------------------------- compras
-    """
-    CREATE TABLE IF NOT EXISTS compras (
-        id              INTEGER PRIMARY KEY AUTOINCREMENT,
-        numero          TEXT NOT NULL,
-        fecha           TEXT NOT NULL,
-        proveedor_id    INTEGER REFERENCES proveedores(id),
-        proveedor_nombre TEXT DEFAULT '',
-        factura_proveedor TEXT DEFAULT '',
-        subtotal        REAL NOT NULL DEFAULT 0,
-        impuesto_valor  REAL NOT NULL DEFAULT 0,
-        total           REAL NOT NULL DEFAULT 0,
-        forma_pago      TEXT DEFAULT 'Efectivo',
-        estado          TEXT DEFAULT 'Recibida',
-        observaciones   TEXT DEFAULT '',
-        usuario         TEXT DEFAULT '',
-        creado          TEXT NOT NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS compra_detalle (
-        id             INTEGER PRIMARY KEY AUTOINCREMENT,
-        compra_id      INTEGER NOT NULL REFERENCES compras(id) ON DELETE CASCADE,
-        producto_id    INTEGER NOT NULL REFERENCES productos(id),
-        codigo_barras  TEXT DEFAULT '',
-        descripcion    TEXT NOT NULL,
-        cantidad       REAL NOT NULL,
-        costo_unitario REAL NOT NULL,
-        total          REAL NOT NULL DEFAULT 0
-    )
-    """,
-    # --------------------------------------------------------- consecutivos
-    """
-    CREATE TABLE IF NOT EXISTS consecutivos (
-        nombre   TEXT PRIMARY KEY,
-        valor    INTEGER NOT NULL DEFAULT 0
-    )
-    """,
-    # ------------------------------------------------------ caja / historial
-    """
-    CREATE TABLE IF NOT EXISTS historial (
-        id        INTEGER PRIMARY KEY AUTOINCREMENT,
-        fecha     TEXT NOT NULL,
-        usuario   TEXT NOT NULL,
-        accion    TEXT NOT NULL,
-        modulo    TEXT NOT NULL,
-        detalle   TEXT DEFAULT '',
-        equipo    TEXT DEFAULT ''
-    )
-    """,
-    # ------------------------------------------------------------- gastos
-    """
-    CREATE TABLE IF NOT EXISTS gastos (
-        id          INTEGER PRIMARY KEY AUTOINCREMENT,
-        fecha       TEXT NOT NULL,
-        concepto    TEXT NOT NULL,
-        categoria   TEXT DEFAULT 'General',
-        valor       REAL NOT NULL DEFAULT 0,
-        forma_pago  TEXT DEFAULT 'Efectivo',
-        usuario     TEXT DEFAULT '',
-        creado      TEXT NOT NULL
-    )
-    """,
-]
+ESQUEMA = esquema.SENTENCIAS
 
 
 class BaseDatos:
@@ -250,9 +43,17 @@ class BaseDatos:
             self._cnx = None
 
     def crear_esquema(self) -> None:
-        for sentencia in ESQUEMA:
-            self.cnx.execute(sentencia)
-        self.cnx.commit()
+        esquema.crear(self)
+        esquema.migrar_columnas_nuevas(self)
+        esquema.sembrar_catalogos_base(self)
+
+    def verificar_integridad(self) -> bool:
+        """Verifica la integridad de la base SQLite con PRAGMA integrity_check."""
+        try:
+            res = self.escalar("PRAGMA integrity_check", (), "")
+            return str(res).strip().lower() == "ok"
+        except Exception:  # noqa: BLE001
+            return False
 
     def ejecutar(self, sql: str, params: Iterable = ()) -> sqlite3.Cursor:
         cur = self.cnx.execute(sql, tuple(params))

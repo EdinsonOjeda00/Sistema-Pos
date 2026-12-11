@@ -173,6 +173,7 @@ class DialogoHistorialCliente(QDialog):
         caja.addWidget(resumen)
         caja.addSpacing(4)
 
+        pestanas = QTabWidget()
         tabla = Tabla(["Factura", "Fecha", "Subtotal", "Impuesto", "Total",
                        "Forma de pago", "Estado", "Usuario"])
         filas = [[f["numero"], fecha_legible(f["fecha"]), f["subtotal"],
@@ -180,7 +181,16 @@ class DialogoHistorialCliente(QDialog):
                   "Anulada" if f["anulada"] else f["estado"], f["usuario"]]
                  for f in estado["facturas"]]
         tabla.cargar(filas, formato={2: "moneda", 3: "moneda", 4: "moneda"})
-        caja.addWidget(tabla, 1)
+        pestanas.addTab(tabla, "Compras y facturas")
+
+        tabla_cot = Tabla(["Cotizacion", "Fecha", "Vigencia", "Total", "Estado", "Usuario"])
+        tabla_cot.cargar(
+            [[c["numero"], fecha_legible(c["fecha"]), fecha_legible(c["fecha_vencimiento"]),
+              c["total"], c["estado"], c["usuario"]]
+             for c in estado.get("cotizaciones", [])],
+            formato={3: "moneda"})
+        pestanas.addTab(tabla_cot, "Cotizaciones")
+        caja.addWidget(pestanas, 1)
 
         cerrar = boton("Cerrar", "secundario")
         cerrar.clicked.connect(self.accept)
@@ -362,6 +372,15 @@ class DialogoHistorialProveedor(QDialog):
               p["precio_venta"]] for p in historial["productos"]],
             formato={3: "numero", 4: "moneda", 5: "moneda"})
         pestanas.addTab(tabla_productos, "Productos que suministra")
+
+        tabla_precios = Tabla(["Compra", "Fecha", "Codigo", "Producto", "Cantidad",
+                               "Costo unitario", "Total"])
+        tabla_precios.cargar(
+            [[h["numero"], fecha_legible(h["fecha"]), h["codigo_barras"],
+              h["descripcion"], h["cantidad"], h["costo_unitario"], h["total"]]
+             for h in historial.get("precios_historicos", [])],
+            formato={4: "numero", 5: "moneda", 6: "moneda"})
+        pestanas.addTab(tabla_precios, "Precios historicos")
         caja.addWidget(pestanas, 1)
 
         cerrar = boton("Cerrar", "secundario")

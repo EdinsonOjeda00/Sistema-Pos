@@ -28,6 +28,7 @@ class Modulo(str, Enum):
     """Modulos de la aplicacion."""
 
     TABLERO = "panel"
+    COTIZACIONES = "cotizaciones"
     FACTURACION = "facturacion"
     ENTRADA = "entrada"
     INVENTARIO = "inventario"
@@ -35,6 +36,10 @@ class Modulo(str, Enum):
     COMPRAS = "compras"
     CLIENTES = "clientes"
     PROVEEDORES = "proveedores"
+    CAJA = "caja"
+    DIAN = "dian"
+    CARTERA_CXC = "cartera_cxc"
+    CARTERA_CXP = "cartera_cxp"
     REPORTES = "reportes"
     USUARIOS = "usuarios"
     HISTORIAL = "historial"
@@ -44,11 +49,12 @@ class Modulo(str, Enum):
 
 MODULOS_POR_PERFIL = {
     Perfil.ADMINISTRADOR: tuple(Modulo),
-    Perfil.VENDEDOR: (Modulo.TABLERO, Modulo.FACTURACION, Modulo.INVENTARIO,
-                      Modulo.FACTURAS, Modulo.CLIENTES, Modulo.REPORTES),
+    Perfil.VENDEDOR: (Modulo.TABLERO, Modulo.COTIZACIONES, Modulo.FACTURACION,
+                      Modulo.INVENTARIO, Modulo.FACTURAS, Modulo.CLIENTES,
+                      Modulo.CAJA, Modulo.DIAN, Modulo.CARTERA_CXC, Modulo.REPORTES),
     Perfil.ALMACENISTA: (Modulo.TABLERO, Modulo.ENTRADA, Modulo.INVENTARIO,
-                         Modulo.COMPRAS, Modulo.PROVEEDORES, Modulo.REPORTES,
-                         Modulo.HISTORIAL),
+                         Modulo.COMPRAS, Modulo.PROVEEDORES, Modulo.CARTERA_CXP,
+                         Modulo.REPORTES, Modulo.HISTORIAL),
 }
 
 

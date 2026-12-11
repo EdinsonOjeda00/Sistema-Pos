@@ -43,6 +43,8 @@ class DialogoCliente(QDialog):
         formulario.setHorizontalSpacing(14)
         formulario.setVerticalSpacing(9)
         self.campo_nombre = QLineEdit()
+        self.combo_tipo_id = QComboBox()
+        self.combo_tipo_id.addItems(["CC", "NIT", "CE", "TI", "Pasaporte"])
         self.campo_identificacion = QLineEdit()
         self.campo_telefono = QLineEdit()
         self.campo_correo = QLineEdit()
@@ -50,21 +52,28 @@ class DialogoCliente(QDialog):
         self.campo_ciudad = QLineEdit()
         self.combo_tipo = QComboBox()
         self.combo_tipo.addItems(["Cliente", "Empresa", "Credito", "Consumidor final"])
+        self.campo_responsabilidades = QLineEdit()
+        self.campo_responsabilidades.setPlaceholderText("Ej: R-99-PN, O-13")
         self.campo_cupo = QDoubleSpinBox()
         self.campo_cupo.setRange(0, 9_999_999_999)
         self.campo_cupo.setDecimals(2)
+        self.combo_estado = QComboBox()
+        self.combo_estado.addItems(["Activo", "Inactivo"])
         self.campo_notas = QLineEdit()
 
         campos = [
             ("Nombre o razon social *", self.campo_nombre, 0, 0, 2),
-            ("Identificacion / NIT", self.campo_identificacion, 1, 0),
-            ("Telefono", self.campo_telefono, 1, 1),
-            ("Correo electronico", self.campo_correo, 2, 0, 2),
+            ("Tipo de identificacion", self.combo_tipo_id, 1, 0),
+            ("Numero identificacion / NIT", self.campo_identificacion, 1, 1),
+            ("Telefono", self.campo_telefono, 2, 0),
+            ("Correo electronico", self.campo_correo, 2, 1),
             ("Direccion", self.campo_direccion, 3, 0, 2),
             ("Ciudad", self.campo_ciudad, 4, 0),
             ("Tipo de cliente", self.combo_tipo, 4, 1),
-            ("Cupo de credito", self.campo_cupo, 5, 0),
-            ("Notas", self.campo_notas, 5, 1),
+            ("Resp. tributarias", self.campo_responsabilidades, 5, 0),
+            ("Cupo de credito", self.campo_cupo, 5, 1),
+            ("Estado", self.combo_estado, 6, 0),
+            ("Notas", self.campo_notas, 6, 1),
         ]
         for etiqueta, widget, fila, columna, *resto in campos:
             extension = resto[0] if resto else 1
@@ -74,13 +83,16 @@ class DialogoCliente(QDialog):
 
         if cliente:
             self.campo_nombre.setText(cliente.get("nombre", ""))
+            self.combo_tipo_id.setCurrentText(cliente.get("tipo_identificacion", "CC") or "CC")
             self.campo_identificacion.setText(cliente.get("identificacion", "") or "")
             self.campo_telefono.setText(cliente.get("telefono", "") or "")
             self.campo_correo.setText(cliente.get("correo", "") or "")
             self.campo_direccion.setText(cliente.get("direccion", "") or "")
             self.campo_ciudad.setText(cliente.get("ciudad", "") or "")
             self.combo_tipo.setCurrentText(cliente.get("tipo", "Cliente"))
+            self.campo_responsabilidades.setText(cliente.get("responsabilidades", "") or "")
             self.campo_cupo.setValue(float(cliente.get("cupo_credito", 0) or 0))
+            self.combo_estado.setCurrentText(cliente.get("estado", "Activo") or "Activo")
             self.campo_notas.setText(cliente.get("notas", "") or "")
 
         pie = QHBoxLayout()
@@ -97,13 +109,16 @@ class DialogoCliente(QDialog):
     def _guardar(self) -> None:
         datos = {
             "nombre": self.campo_nombre.text().strip(),
+            "tipo_identificacion": self.combo_tipo_id.currentText(),
             "identificacion": self.campo_identificacion.text().strip(),
             "telefono": self.campo_telefono.text().strip(),
             "correo": self.campo_correo.text().strip(),
             "direccion": self.campo_direccion.text().strip(),
             "ciudad": self.campo_ciudad.text().strip(),
             "tipo": self.combo_tipo.currentText(),
+            "responsabilidades": self.campo_responsabilidades.text().strip(),
             "cupo_credito": self.campo_cupo.value(),
+            "estado": self.combo_estado.currentText(),
             "notas": self.campo_notas.text().strip(),
         }
         try:
@@ -122,7 +137,8 @@ class DialogoVistaPrevia(QDialog):
     def __init__(self, factura: dict, parent=None):
         super().__init__(parent)
         self.factura = dict(factura)
-        self.setWindowTitle(f"Vista previa de la factura {factura.get('numero', '')}")
+        tipo_doc = "cotizacion" if self.factura.get("es_cotizacion") else "factura"
+        self.setWindowTitle(f"Vista previa de la {tipo_doc} {factura.get('numero', '')}")
         self.resize(1080, 720)
         self.setStyleSheet(E.HOJA)
         self._construir()
@@ -293,13 +309,17 @@ class DialogoVistaPrevia(QDialog):
         }
 
     def _actualizar_vista(self) -> None:
-        from impresion import generar_factura_pdf
+        from impresion import generar_cotizacion_pdf, generar_factura_pdf
         ajustes = self.parametros()
         carpeta = os.path.join(tempfile.gettempdir(), "sistema_facturacion")
         os.makedirs(carpeta, exist_ok=True)
-        self.ruta_pdf = os.path.join(carpeta, f"factura_{self.factura['numero']}.pdf")
+        pref = "cotizacion" if self.factura.get("es_cotizacion") else "factura"
+        self.ruta_pdf = os.path.join(carpeta, f"{pref}_{self.factura['numero']}.pdf")
         try:
-            generar_factura_pdf(self.factura, self.ruta_pdf, **ajustes)
+            if self.factura.get("es_cotizacion"):
+                generar_cotizacion_pdf(self.factura, self.ruta_pdf, **ajustes)
+            else:
+                generar_factura_pdf(self.factura, self.ruta_pdf, **ajustes)
         except Exception as fallo:  # noqa: BLE001
             self.area.setText(f"No se pudo generar la vista previa:\n{fallo}")
             return
@@ -355,19 +375,24 @@ class DialogoVistaPrevia(QDialog):
 
     def _guardar_pdf(self) -> None:
         from PySide6.QtWidgets import QFileDialog
+        es_cot = bool(self.factura.get("es_cotizacion"))
+        pref = "Cotizacion" if es_cot else "Factura"
         sugerido = os.path.join(
-            os.path.expanduser("~"), f"Factura_{self.factura['numero']}.pdf")
-        ruta, _ = QFileDialog.getSaveFileName(self, "Guardar factura en PDF", sugerido,
+            os.path.expanduser("~"), f"{pref}_{self.factura['numero']}.pdf")
+        ruta, _ = QFileDialog.getSaveFileName(self, f"Guardar {pref.lower()} en PDF", sugerido,
                                               "Documento PDF (*.pdf)")
         if not ruta:
             return
-        from impresion import generar_factura_pdf
+        from impresion import generar_cotizacion_pdf, generar_factura_pdf
         try:
-            generar_factura_pdf(self.factura, ruta, **self.parametros())
+            if es_cot:
+                generar_cotizacion_pdf(self.factura, ruta, **self.parametros())
+            else:
+                generar_factura_pdf(self.factura, ruta, **self.parametros())
         except Exception as fallo:  # noqa: BLE001
             error(self, f"No se pudo guardar el PDF:\n{fallo}")
             return
-        aviso(self, f"Factura guardada en:\n{ruta}")
+        aviso(self, f"{pref} guardada en:\n{ruta}")
 
     def _abrir_pdf(self) -> None:
         if not self.ruta_pdf or not os.path.exists(self.ruta_pdf):
@@ -503,7 +528,7 @@ class PanelFacturacion(QWidget):
         fila_descuento = QHBoxLayout()
         fila_descuento.addWidget(QLabel("Descuento global (%)"))
         self.spin_descuento = QDoubleSpinBox()
-        self.spin_descuento.setRange(0, 100)
+        self.spin_descuento.setRange(0, CONFIG.flotante("descuento_maximo", 100.0))
         self.spin_descuento.setDecimals(2)
         self.spin_descuento.valueChanged.connect(self._refrescar)
         fila_descuento.addWidget(self.spin_descuento)
@@ -527,8 +552,11 @@ class PanelFacturacion(QWidget):
         caja_p.setSpacing(7)
         caja_p.addWidget(titulo_seccion("Pago"))
         self.combo_pago = QComboBox()
-        self.combo_pago.addItems(["Efectivo", "Transferencia", "Tarjeta", "Credito",
-                                  "Otro"])
+        medios = list(CONFIG.get("medios_pago", ["Efectivo", "Transferencia", "Nequi",
+                                                "Daviplata", "Tarjeta", "Credito", "Otros"]))
+        if "Pago mixto" not in medios:
+            medios.append("Pago mixto")
+        self.combo_pago.addItems(medios)
         self.combo_pago.currentIndexChanged.connect(self._cambio_pago)
         caja_p.addWidget(campo("Forma de pago", self.combo_pago))
 
@@ -798,7 +826,16 @@ class PanelFacturacion(QWidget):
             aviso(self, "El sistema esta configurado para exigir cliente en la factura.")
             return
         total = self.totales["total"]
-        if self.combo_pago.currentText() == "Credito" and not self.cliente.get("id"):
+        forma = self.combo_pago.currentText()
+        pagos_mixtos = None
+        if forma == "Pago mixto":
+            dlg_mix = DialogoPagoMixto(total, parent=self)
+            if dlg_mix.exec() != QDialog.Accepted:
+                return
+            pagos_mixtos = dlg_mix.pagos
+        if (forma == "Credito" or (pagos_mixtos and any(
+                p["medio_pago"].lower() in ("credito", "crédito") for p in pagos_mixtos))) \
+                and not self.cliente.get("id"):
             if not confirmar(self, "Las ventas a credito deben tener un cliente "
                                    "registrado. Desea continuar como consumidor final?"):
                 return
@@ -814,8 +851,9 @@ class PanelFacturacion(QWidget):
             "cliente_dir": self.cliente.get("direccion", ""),
             "cliente_correo": self.cliente.get("correo", ""),
             "descuento_pct": self.spin_descuento.value(),
-            "forma_pago": self.combo_pago.currentText(),
-            "estado": "Credito" if self.combo_pago.currentText() == "Credito" else "Pagada",
+            "forma_pago": forma,
+            "pagos": pagos_mixtos,
+            "estado": "Credito" if forma == "Credito" else "Pagada",
             "observaciones": self.campo_observaciones.text().strip(),
             "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
@@ -858,6 +896,79 @@ class PanelFacturacion(QWidget):
                 return
             self.ultima_factura = self.ventas.obtener_factura(ultimas[0]["id"])
         DialogoVistaPrevia(self.ultima_factura, parent=self).exec()
+
+
+class DialogoPagoMixto(QDialog):
+    """Distribucion del pago en multiples medios (efectivo, Nequi, Daviplata, tarjeta, etc.)."""
+
+    def __init__(self, total: float, parent=None):
+        super().__init__(parent)
+        self.total = float(total)
+        self.pagos: list = []
+        self.setWindowTitle("Registrar pago mixto")
+        self.setMinimumWidth(460)
+        self.setStyleSheet(E.HOJA)
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(18, 16, 18, 16)
+        caja.setSpacing(10)
+
+        lbl_tot = QLabel(f"Total a cubrir: {CONFIG.formatear_moneda(self.total)}")
+        lbl_tot.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {E.AZUL};")
+        caja.addWidget(lbl_tot)
+
+        medios = [m for m in CONFIG.get(
+            "medios_pago", ["Efectivo", "Transferencia", "Nequi", "Daviplata", "Tarjeta", "Credito", "Otros"]
+        ) if m != "Pago mixto"]
+        form = QFormLayout()
+        self.controles = []
+        for idx, medio in enumerate(medios):
+            sp = QDoubleSpinBox()
+            sp.setRange(0, 9_999_999_999)
+            sp.setDecimals(2)
+            sp.setGroupSeparatorShown(True)
+            if idx == 0:
+                sp.setValue(self.total)
+            sp.valueChanged.connect(self._actualizar)
+            form.addRow(medio, sp)
+            self.controles.append((medio, sp))
+        caja.addLayout(form)
+
+        self.lbl_estado = QLabel()
+        self.lbl_estado.setStyleSheet("font-weight: 700;")
+        caja.addWidget(self.lbl_estado)
+
+        pie = QHBoxLayout()
+        pie.addStretch()
+        can = boton("Cancelar", "secundario")
+        can.clicked.connect(self.reject)
+        ok = boton("Confirmar pagos", "exito")
+        ok.clicked.connect(self._confirmar)
+        pie.addWidget(can)
+        pie.addWidget(ok)
+        caja.addLayout(pie)
+        self._actualizar()
+
+    def _actualizar(self) -> None:
+        suma = sum(sp.value() for _, sp in self.controles)
+        dif = self.total - suma
+        if abs(dif) < 0.05:
+            self.lbl_estado.setStyleSheet(f"color: {E.VERDE}; font-weight: 700;")
+            self.lbl_estado.setText("Pago cuadrado correctamente.")
+        elif dif > 0:
+            self.lbl_estado.setStyleSheet(f"color: {E.AMBAR}; font-weight: 700;")
+            self.lbl_estado.setText(f"Falta por asignar: {CONFIG.formatear_moneda(dif)}")
+        else:
+            self.lbl_estado.setStyleSheet(f"color: {E.ROJO}; font-weight: 700;")
+            self.lbl_estado.setText(f"Excede el total en: {CONFIG.formatear_moneda(-dif)}")
+
+    def _confirmar(self) -> None:
+        suma = sum(sp.value() for _, sp in self.controles)
+        if abs(self.total - suma) > 0.05:
+            error(self, "La suma de los medios de pago debe coincidir exactamente con el total.")
+            return
+        self.pagos = [{"medio_pago": m, "valor": sp.value()}
+                      for m, sp in self.controles if sp.value() > 0]
+        self.accept()
 
 
 class DialogoLineaFactura(QDialog):

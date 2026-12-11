@@ -45,18 +45,38 @@ class PanelConfiguracion(QWidget):
         rejilla_empresa.setHorizontalSpacing(14)
         rejilla_empresa.setVerticalSpacing(10)
         self.campo_nombre = QLineEdit()
+        self.campo_razon_social = QLineEdit()
         self.campo_nit = QLineEdit()
+        self.campo_dv = QLineEdit()
+        self.campo_dv.setMaximumWidth(60)
         self.campo_direccion = QLineEdit()
         self.campo_telefono = QLineEdit()
         self.campo_correo = QLineEdit()
         self.campo_ciudad = QLineEdit()
+        self.campo_departamento = QLineEdit()
+        self.campo_zona_horaria = QLineEdit()
+        self.combo_regimen = QComboBox()
+        self.combo_regimen.setEditable(True)
+        self.combo_regimen.addItems([
+            "Responsable de IVA",
+            "No responsable de IVA",
+            "Regimen Simple de Tributacion",
+            "Gran Contribuyente",
+        ])
+        self.campo_responsabilidades = QLineEdit()
         campos_empresa = [
-            ("Nombre comercial o razon social", self.campo_nombre, 0, 0, 2),
-            ("NIT o identificacion tributaria", self.campo_nit, 1, 0),
-            ("Telefono", self.campo_telefono, 1, 1),
-            ("Direccion", self.campo_direccion, 2, 0, 2),
-            ("Ciudad", self.campo_ciudad, 3, 0),
-            ("Correo electronico", self.campo_correo, 3, 1),
+            ("Nombre comercial *", self.campo_nombre, 0, 0, 2),
+            ("Razon social", self.campo_razon_social, 1, 0, 2),
+            ("NIT / Identificacion", self.campo_nit, 2, 0),
+            ("Digito verificacion (DV)", self.campo_dv, 2, 1),
+            ("Direccion", self.campo_direccion, 3, 0, 2),
+            ("Ciudad", self.campo_ciudad, 4, 0),
+            ("Departamento", self.campo_departamento, 4, 1),
+            ("Telefono", self.campo_telefono, 5, 0),
+            ("Correo electronico", self.campo_correo, 5, 1),
+            ("Regimen tributario", self.combo_regimen, 6, 0),
+            ("Responsabilidades fiscales", self.campo_responsabilidades, 6, 1),
+            ("Zona horaria", self.campo_zona_horaria, 7, 0),
         ]
         for etiqueta, widget, fila, columna, *resto in campos_empresa:
             extension = resto[0] if resto else 1
@@ -135,31 +155,77 @@ class PanelConfiguracion(QWidget):
         caja_doc = QVBoxLayout(documentos)
         caja_doc.setContentsMargins(14, 14, 14, 14)
         caja_doc.setSpacing(10)
+        caja_doc.addWidget(titulo_seccion("Numeracion interna independiente"))
         rejilla_doc = QGridLayout()
         rejilla_doc.setHorizontalSpacing(14)
-        rejilla_doc.setVerticalSpacing(10)
+        rejilla_doc.setVerticalSpacing(8)
         self.campo_factura_prefijo = QLineEdit()
         self.campo_factura_siguiente = QSpinBox()
         self.campo_factura_siguiente.setRange(1, 9_999_999)
         self.campo_compra_prefijo = QLineEdit()
+        self.campo_cotizacion_prefijo = QLineEdit()
+        self.campo_orden_prefijo = QLineEdit()
+        self.campo_devolucion_prefijo = QLineEdit()
+        self.campo_recibo_prefijo = QLineEdit()
         self.campo_resolucion = QLineEdit()
         self.campo_resolucion.setPlaceholderText(
-            "Resolucion DIAN u otra autorizacion de facturacion")
+            "Nota interna o autorizacion comercial")
         campos_doc = [
-            ("Prefijo de facturas", self.campo_factura_prefijo, 0, 0),
-            ("Siguiente numero de factura", self.campo_factura_siguiente, 0, 1),
-            ("Prefijo de compras", self.campo_compra_prefijo, 1, 0),
-            ("Resolucion o autorizacion", self.campo_resolucion, 2, 0, 2),
+            ("Prefijo de ventas (POS)", self.campo_factura_prefijo, 0, 0),
+            ("Siguiente numero de venta", self.campo_factura_siguiente, 0, 1),
+            ("Prefijo de cotizaciones", self.campo_cotizacion_prefijo, 1, 0),
+            ("Prefijo de compras", self.campo_compra_prefijo, 1, 1),
+            ("Prefijo de ordenes de compra", self.campo_orden_prefijo, 2, 0),
+            ("Prefijo de devoluciones", self.campo_devolucion_prefijo, 2, 1),
+            ("Prefijo de recibos de caja", self.campo_recibo_prefijo, 3, 0),
+            ("Autorizacion comercial", self.campo_resolucion, 3, 1),
         ]
         for etiqueta, widget, fila, columna, *resto in campos_doc:
             extension = resto[0] if resto else 1
             rejilla_doc.addWidget(QLabel(etiqueta), fila, columna * 2)
             rejilla_doc.addWidget(widget, fila, columna * 2 + 1, 1, extension * 2 - 1)
         caja_doc.addLayout(rejilla_doc)
+
+        caja_doc.addWidget(titulo_seccion("Numeracion tributaria DIAN (separada)"))
+        rejilla_dian = QGridLayout()
+        rejilla_dian.setHorizontalSpacing(14)
+        rejilla_dian.setVerticalSpacing(8)
+        self.combo_dian_modalidad = QComboBox()
+        self.combo_dian_modalidad.addItem("Servicio Gratuito DIAN (Asistido)", "servicio_gratuito")
+        self.combo_dian_modalidad.addItem("Software Propio Habilitado", "software_propio")
+        self.combo_dian_modalidad.addItem("Proveedor Tecnologico", "proveedor_tecnologico")
+        self.combo_dian_tipo = QComboBox()
+        self.combo_dian_tipo.addItems([
+            "Factura Electronica de Venta",
+            "Documento Equivalente Electronico POS",
+        ])
+        self.campo_dian_prefijo = QLineEdit()
+        self.campo_dian_siguiente = QSpinBox()
+        self.campo_dian_siguiente.setRange(1, 9_999_999)
+        self.campo_dian_resolucion = QLineEdit()
+        self.campo_dian_rango_desde = QSpinBox()
+        self.campo_dian_rango_desde.setRange(1, 99_999_999)
+        self.campo_dian_rango_hasta = QSpinBox()
+        self.campo_dian_rango_hasta.setRange(1, 99_999_999)
+        campos_dian = [
+            ("Modalidad DIAN", self.combo_dian_modalidad, 0, 0),
+            ("Tipo documento por defecto", self.combo_dian_tipo, 0, 1),
+            ("Prefijo tributario DIAN", self.campo_dian_prefijo, 1, 0),
+            ("Consecutivo DIAN sugerido", self.campo_dian_siguiente, 1, 1),
+            ("Resolucion DIAN", self.campo_dian_resolucion, 2, 0, 2),
+            ("Rango autorizado desde", self.campo_dian_rango_desde, 3, 0),
+            ("Rango autorizado hasta", self.campo_dian_rango_hasta, 3, 1),
+        ]
+        for etiqueta, widget, fila, columna, *resto in campos_dian:
+            extension = resto[0] if resto else 1
+            rejilla_dian.addWidget(QLabel(etiqueta), fila, columna * 2)
+            rejilla_dian.addWidget(widget, fila, columna * 2 + 1, 1, extension * 2 - 1)
+        caja_doc.addLayout(rejilla_dian)
+
         self.campo_agradecimiento = QLineEdit()
         self.campo_pie = QLineEdit()
         self.campo_observaciones_defecto = QPlainTextEdit()
-        self.campo_observaciones_defecto.setMaximumHeight(80)
+        self.campo_observaciones_defecto.setMaximumHeight(65)
         self.check_barras = QCheckBox("Incluir el codigo de barras de la factura al imprimir")
         caja_doc.addWidget(campo("Mensaje de agradecimiento", self.campo_agradecimiento))
         caja_doc.addWidget(campo("Texto al pie del documento", self.campo_pie))
@@ -167,7 +233,7 @@ class PanelConfiguracion(QWidget):
                                  self.campo_observaciones_defecto))
         caja_doc.addWidget(self.check_barras)
         caja_doc.addStretch()
-        self.tabs.addTab(documentos, "Numeracion y documentos")
+        self.tabs.addTab(documentos, "Numeracion y DIAN")
 
         # --- Pestana impresion
         impresion = QWidget()
@@ -231,6 +297,32 @@ class PanelConfiguracion(QWidget):
         caja_pr.addStretch()
         self.tabs.addTab(impresion, "Impresion")
 
+        # --- Pestana respaldos y reglas avanzadas
+        respaldo_tab = QWidget()
+        caja_resp = QVBoxLayout(respaldo_tab)
+        caja_resp.setContentsMargins(14, 14, 14, 14)
+        caja_resp.setSpacing(10)
+        self.check_respaldo_auto = QCheckBox(
+            "Crear copia de seguridad automatica al salir del sistema")
+        caja_resp.addWidget(self.check_respaldo_auto)
+        fila_ext = QHBoxLayout()
+        self.campo_respaldo_externo = QLineEdit()
+        self.campo_respaldo_externo.setPlaceholderText(
+            "Opcional: ruta externa (USB, disco secundario o carpeta sincronizada)")
+        elegir_ext = boton("Seleccionar carpeta", "secundario")
+        elegir_ext.clicked.connect(self._elegir_carpeta_externa)
+        fila_ext.addWidget(self.campo_respaldo_externo, 1)
+        fila_ext.addWidget(elegir_ext)
+        caja_resp.addWidget(QLabel("Ubicacion externa adicional para respaldos"))
+        caja_resp.addLayout(fila_ext)
+        self.campo_dias_sin_mov = QSpinBox()
+        self.campo_dias_sin_mov.setRange(1, 365)
+        self.campo_dias_sin_mov.setSuffix(" dias")
+        caja_resp.addWidget(campo("Alerta de productos sin movimiento despues de",
+                                  self.campo_dias_sin_mov))
+        caja_resp.addStretch()
+        self.tabs.addTab(respaldo_tab, "Respaldos y alertas")
+
         # Botones
         pie = QHBoxLayout()
         info = QLabel("Los cambios se guardan en la configuracion del sistema.")
@@ -248,11 +340,17 @@ class PanelConfiguracion(QWidget):
     # ------------------------------------------------------------ carga
     def _cargar(self) -> None:
         self.campo_nombre.setText(CONFIG.get("empresa_nombre", ""))
+        self.campo_razon_social.setText(CONFIG.get("empresa_razon_social", ""))
         self.campo_nit.setText(CONFIG.get("empresa_nit", ""))
+        self.campo_dv.setText(CONFIG.get("empresa_dv", ""))
         self.campo_direccion.setText(CONFIG.get("empresa_direccion", ""))
         self.campo_telefono.setText(CONFIG.get("empresa_telefono", ""))
         self.campo_correo.setText(CONFIG.get("empresa_correo", ""))
         self.campo_ciudad.setText(CONFIG.get("empresa_ciudad", ""))
+        self.campo_departamento.setText(CONFIG.get("empresa_departamento", ""))
+        self.campo_zona_horaria.setText(CONFIG.get("zona_horaria", "America/Bogota"))
+        self.combo_regimen.setCurrentText(CONFIG.get("empresa_regimen", "Responsable de IVA"))
+        self.campo_responsabilidades.setText(CONFIG.get("empresa_responsabilidades", ""))
         logo = CONFIG.get("empresa_logo", "")
         self.etiqueta_logo.setText(os.path.basename(logo) if logo and os.path.exists(logo)
                                    else "Sin logotipo cargado")
@@ -272,7 +370,21 @@ class PanelConfiguracion(QWidget):
         self.campo_factura_prefijo.setText(CONFIG.get("factura_prefijo", "FV"))
         self.campo_factura_siguiente.setValue(CONFIG.entero("factura_siguiente", 1))
         self.campo_compra_prefijo.setText(CONFIG.get("compra_prefijo", "FC"))
+        self.campo_cotizacion_prefijo.setText(CONFIG.get("cotizacion_prefijo", "COT"))
+        self.campo_orden_prefijo.setText(CONFIG.get("orden_prefijo", "OC"))
+        self.campo_devolucion_prefijo.setText(CONFIG.get("devolucion_prefijo", "DEV"))
+        self.campo_recibo_prefijo.setText(CONFIG.get("recibo_caja_prefijo", "RC"))
         self.campo_resolucion.setText(CONFIG.get("factura_resolucion", ""))
+        idx_mod = self.combo_dian_modalidad.findData(
+            CONFIG.get("dian_modalidad", "servicio_gratuito"))
+        self.combo_dian_modalidad.setCurrentIndex(max(idx_mod, 0))
+        self.combo_dian_tipo.setCurrentText(
+            CONFIG.get("dian_tipo_defecto", "Factura Electronica de Venta"))
+        self.campo_dian_prefijo.setText(CONFIG.get("dian_prefijo", "FE"))
+        self.campo_dian_siguiente.setValue(CONFIG.entero("dian_siguiente", 1))
+        self.campo_dian_resolucion.setText(CONFIG.get("dian_resolucion", ""))
+        self.campo_dian_rango_desde.setValue(CONFIG.entero("dian_rango_desde", 1))
+        self.campo_dian_rango_hasta.setValue(CONFIG.entero("dian_rango_hasta", 5000))
         self.campo_agradecimiento.setText(CONFIG.get("mensaje_agradecimiento", ""))
         self.campo_pie.setText(CONFIG.get("mensaje_pie", ""))
         self.campo_observaciones_defecto.setPlainText(
@@ -290,6 +402,15 @@ class PanelConfiguracion(QWidget):
         self.campo_margen_der.setValue(CONFIG.flotante("margen_der", 10))
         self.campo_margen_sup.setValue(CONFIG.flotante("margen_sup", 10))
         self.campo_margen_inf.setValue(CONFIG.flotante("margen_inf", 10))
+        self.check_respaldo_auto.setChecked(CONFIG.booleano("respaldo_automatico", True))
+        self.campo_respaldo_externo.setText(CONFIG.get("respaldo_carpeta_externa", ""))
+        self.campo_dias_sin_mov.setValue(CONFIG.entero("dias_sin_movimiento_alerta", 30))
+
+    def _elegir_carpeta_externa(self) -> None:
+        carpeta = QFileDialog.getExistingDirectory(
+            self, "Seleccionar carpeta externa de respaldos", os.path.expanduser("~"))
+        if carpeta:
+            self.campo_respaldo_externo.setText(carpeta)
 
     def _cargar_logo(self) -> None:
         ruta, _ = QFileDialog.getOpenFileName(
@@ -314,11 +435,17 @@ class PanelConfiguracion(QWidget):
             return
         CONFIG.actualizar(
             empresa_nombre=self.campo_nombre.text().strip(),
+            empresa_razon_social=self.campo_razon_social.text().strip() or self.campo_nombre.text().strip(),
             empresa_nit=self.campo_nit.text().strip(),
+            empresa_dv=self.campo_dv.text().strip(),
             empresa_direccion=self.campo_direccion.text().strip(),
             empresa_telefono=self.campo_telefono.text().strip(),
             empresa_correo=self.campo_correo.text().strip(),
             empresa_ciudad=self.campo_ciudad.text().strip(),
+            empresa_departamento=self.campo_departamento.text().strip(),
+            zona_horaria=self.campo_zona_horaria.text().strip() or "America/Bogota",
+            empresa_regimen=self.combo_regimen.currentText().strip(),
+            empresa_responsabilidades=self.campo_responsabilidades.text().strip(),
             impuesto_nombre=self.campo_impuesto_nombre.text().strip() or "IVA",
             impuesto_tarifa=self.campo_impuesto_tarifa.value(),
             moneda_simbolo=self.campo_moneda_simbolo.text().strip() or "$",
@@ -333,7 +460,18 @@ class PanelConfiguracion(QWidget):
             factura_prefijo=self.campo_factura_prefijo.text().strip() or "FV",
             factura_siguiente=self.campo_factura_siguiente.value(),
             compra_prefijo=self.campo_compra_prefijo.text().strip() or "FC",
+            cotizacion_prefijo=self.campo_cotizacion_prefijo.text().strip() or "COT",
+            orden_prefijo=self.campo_orden_prefijo.text().strip() or "OC",
+            devolucion_prefijo=self.campo_devolucion_prefijo.text().strip() or "DEV",
+            recibo_caja_prefijo=self.campo_recibo_prefijo.text().strip() or "RC",
             factura_resolucion=self.campo_resolucion.text().strip(),
+            dian_modalidad=self.combo_dian_modalidad.currentData(),
+            dian_tipo_defecto=self.combo_dian_tipo.currentText(),
+            dian_prefijo=self.campo_dian_prefijo.text().strip() or "FE",
+            dian_siguiente=self.campo_dian_siguiente.value(),
+            dian_resolucion=self.campo_dian_resolucion.text().strip(),
+            dian_rango_desde=self.campo_dian_rango_desde.value(),
+            dian_rango_hasta=self.campo_dian_rango_hasta.value(),
             mensaje_agradecimiento=self.campo_agradecimiento.text().strip(),
             mensaje_pie=self.campo_pie.text().strip(),
             observaciones_defecto=self.campo_observaciones_defecto.toPlainText().strip(),
@@ -347,6 +485,9 @@ class PanelConfiguracion(QWidget):
             margen_der=self.campo_margen_der.value(),
             margen_sup=self.campo_margen_sup.value(),
             margen_inf=self.campo_margen_inf.value(),
+            respaldo_automatico="si" if self.check_respaldo_auto.isChecked() else "no",
+            respaldo_carpeta_externa=self.campo_respaldo_externo.text().strip(),
+            dias_sin_movimiento_alerta=self.campo_dias_sin_mov.value(),
         )
         self.seguridad.registrar(self.usuario, "Cambio de configuracion", "CONFIGURACION",
                                  "Configuracion general actualizada")

@@ -140,9 +140,12 @@ class PanelUsuarios(QWidget):
         eliminar.clicked.connect(self.eliminar)
         clave = boton("Cambiar contrasena", "secundario")
         clave.clicked.connect(self.cambiar_clave)
+        permisos_btn = boton("Permisos por perfil", "secundario")
+        permisos_btn.clicked.connect(self.configurar_permisos)
         acciones.addWidget(nuevo)
         acciones.addWidget(editar)
         acciones.addWidget(clave)
+        acciones.addWidget(permisos_btn)
         acciones.addWidget(eliminar)
         acciones.addStretch()
         principal.addLayout(acciones)
@@ -209,6 +212,42 @@ class PanelUsuarios(QWidget):
         self.seguridad.registrar(self.usuario, "Eliminacion de usuario", "SEGURIDAD",
                                  f"Usuario {usuario['usuario']}")
         self.refrescar()
+
+    def configurar_permisos(self) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Permisos granulares por perfil")
+        dlg.setMinimumWidth(500)
+        dlg.setStyleSheet(E.HOJA)
+        caja = QVBoxLayout(dlg)
+        caja.setContentsMargins(18, 16, 18, 16)
+        caja.setSpacing(10)
+        caja.addWidget(QLabel(
+            "Configure permisos sensibles para Vendedor y Almacenista "
+            "(el Administrador siempre tiene acceso total):"))
+        filas = [r for r in self.seguridad.listar_permisos()
+                 if r["perfil"] != "administrador"]
+        checks = []
+        for r in filas:
+            chk = QCheckBox(f"{r['perfil'].capitalize()}  ·  {r['permiso'].replace('_', ' ')}")
+            chk.setChecked(bool(r["permitido"]))
+            caja.addWidget(chk)
+            checks.append((r["perfil"], r["permiso"], chk))
+        pie = QHBoxLayout()
+        pie.addStretch()
+        cancelar = boton("Cancelar", "secundario")
+        cancelar.clicked.connect(dlg.reject)
+        guardar = boton("Guardar permisos", "exito")
+        def _aplicar():
+            for perfil, permiso, chk in checks:
+                self.seguridad.guardar_permiso(perfil, permiso, chk.isChecked())
+            self.seguridad.registrar(self.usuario, "Actualizacion de permisos", "SEGURIDAD",
+                                     "Permisos granulares modificados")
+            dlg.accept()
+        guardar.clicked.connect(_aplicar)
+        pie.addWidget(cancelar)
+        pie.addWidget(guardar)
+        caja.addLayout(pie)
+        dlg.exec()
 
 
 # ================================================================== HISTORIAL
@@ -298,6 +337,8 @@ class PanelRespaldo(QWidget):
         acciones = QHBoxLayout()
         crear = boton("Crear copia de seguridad ahora", "exito")
         crear.clicked.connect(self.crear)
+        verificar = boton("Verificar integridad", "secundario")
+        verificar.clicked.connect(self.verificar)
         restaurar = boton("Restaurar copia seleccionada", "aviso")
         restaurar.clicked.connect(self.restaurar)
         exportar = boton("Exportar toda la informacion (ZIP)", "secundario")
@@ -305,6 +346,7 @@ class PanelRespaldo(QWidget):
         abrir = boton("Abrir carpeta de respaldos", "secundario")
         abrir.clicked.connect(lambda: abrir_carpeta(CONFIG.ruta_respaldos))
         acciones.addWidget(crear)
+        acciones.addWidget(verificar)
         acciones.addWidget(restaurar)
         acciones.addWidget(exportar)
         acciones.addWidget(abrir)
@@ -312,7 +354,7 @@ class PanelRespaldo(QWidget):
         principal.addLayout(acciones)
 
         principal.addWidget(titulo_seccion("Copias de seguridad disponibles"))
-        self.tabla = Tabla(["Archivo", "Fecha", "Tamano"])
+        self.tabla = Tabla(["Archivo", "Fecha", "Tipo", "Integridad", "Tamano"])
         self.tabla.cellDoubleClicked.connect(lambda *_: self.restaurar())
         principal.addWidget(self.tabla, 1)
 
@@ -327,17 +369,32 @@ class PanelRespaldo(QWidget):
         from respaldo import listar_respaldos
         respaldos = listar_respaldos()
         self._rutas = [r["ruta"] for r in respaldos]
-        self.tabla.cargar([[r["archivo"], r["fecha"],
+        self.tabla.cargar([[r["archivo"], r["fecha"], r.get("tipo", "Manual"),
+                            "OK" if r.get("integridad_ok", True) else "Verificar",
                             f"{r['tamano'] / 1024:.0f} KB"] for r in respaldos])
 
     def crear(self) -> None:
         from respaldo import crear_respaldo
-        datos = crear_respaldo()
+        datos = crear_respaldo(tipo="Manual", usuario=self.usuario)
         self.seguridad.registrar(self.usuario, "Copia de seguridad", "RESPALDO",
                                  datos["archivo"])
         self.refrescar()
         aviso(self, f"Copia de seguridad creada:\n{datos['ruta']}\n\n"
+                    f"Integridad: {'OK' if datos.get('integridad_ok') else 'Revisar'}\n"
                     f"Tamano: {datos['tamano'] / 1024:.0f} KB")
+
+    def verificar(self) -> None:
+        fila = self.tabla.currentRow()
+        from respaldo import verificar_integridad_archivo
+        if fila >= 0 and fila < len(self._rutas):
+            ruta = self._rutas[fila]
+            ok = verificar_integridad_archivo(ruta)
+            aviso(self, f"Archivo: {os.path.basename(ruta)}\n"
+                        f"Resultado PRAGMA integrity_check: {'OK (Integro)' if ok else 'FALLO'}")
+        else:
+            ok = verificar_integridad_archivo(CONFIG.ruta_bd)
+            aviso(self, f"Base activa: {os.path.basename(CONFIG.ruta_bd)}\n"
+                        f"Resultado PRAGMA integrity_check: {'OK (Integro)' if ok else 'FALLO'}")
 
     def restaurar(self) -> None:
         fila = self.tabla.currentRow()
@@ -420,8 +477,8 @@ class PanelFacturas(QWidget):
         principal.addLayout(filtros)
 
         self.tabla = Tabla(["Numero", "Fecha", "Cliente", "Identificacion", "Subtotal",
-                            "Descuento", "Impuesto", "Total", "Forma de pago", "Estado",
-                            "Usuario"])
+                            "Descuento", "Impuesto", "Total", "Pagos", "Estado",
+                            "Estado DIAN", "Usuario"])
         self.tabla.cellDoubleClicked.connect(lambda *_: self.ver_factura())
         principal.addWidget(self.tabla, 1)
 
@@ -430,12 +487,15 @@ class PanelFacturas(QWidget):
         ver.clicked.connect(self.ver_factura)
         reimprimir = boton("Reimprimir", "secundario")
         reimprimir.clicked.connect(self.reimprimir)
+        devolver = boton("Devolucion parcial / total", "aviso")
+        devolver.clicked.connect(self.devolver)
         anular = boton("Anular factura", "peligro")
         anular.clicked.connect(self.anular)
         exportar = boton("Exportar facturas", "secundario")
         exportar.clicked.connect(self.exportar)
         acciones.addWidget(ver)
         acciones.addWidget(reimprimir)
+        acciones.addWidget(devolver)
         acciones.addWidget(anular)
         acciones.addStretch()
         acciones.addWidget(exportar)
@@ -477,11 +537,13 @@ class PanelFacturas(QWidget):
         filas = []
         for factura in facturas:
             estado = "ANULADA" if factura["anulada"] else factura["estado"]
+            pagos_txt = factura.get("pagos_resumen") or factura["forma_pago"]
+            estado_dian = factura.get("estado_dian") or "Pendiente de emision"
             filas.append([factura["numero"], fecha_legible(factura["fecha"]),
                           factura["cliente_nombre"], factura["cliente_doc"],
                           factura["subtotal"], factura["descuento_valor"],
                           factura["impuesto_valor"], factura["total"],
-                          factura["forma_pago"], estado, factura["usuario"]])
+                          pagos_txt, estado, estado_dian, factura["usuario"]])
 
         def color_estado(valor, fila):
             return E.ROJO if valor == "ANULADA" else None
@@ -510,6 +572,73 @@ class PanelFacturas(QWidget):
 
     def reimprimir(self) -> None:
         self.ver_factura()
+
+    def devolver(self) -> None:
+        factura = self.factura_actual()
+        if not factura:
+            aviso(self, "Seleccione una factura.")
+            return
+        if factura["anulada"]:
+            aviso(self, "No se puede devolver una factura anulada.")
+            return
+        from PySide6.QtWidgets import QDoubleSpinBox
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"Devolucion sobre factura {factura['numero']}")
+        dlg.setMinimumWidth(680)
+        dlg.setStyleSheet(E.HOJA)
+        caja = QVBoxLayout(dlg)
+        caja.setContentsMargins(16, 14, 16, 14)
+        caja.setSpacing(10)
+        caja.addWidget(QLabel(
+            f"Cliente: {factura['cliente_nombre']}  ·  Total: "
+            f"{CONFIG.formatear_moneda(factura['total'])}\n"
+            "Indique la cantidad a devolver por cada producto (0 = no devolver):"))
+        form = QFormLayout()
+        controles = []
+        for det in factura.get("detalle", []):
+            sp = QDoubleSpinBox()
+            sp.setRange(0, float(det["cantidad"]))
+            sp.setDecimals(2)
+            sp.setValue(0)
+            form.addRow(
+                f"{det['descripcion']} (facturado: {det['cantidad']})", sp)
+            controles.append((det["producto_id"], sp))
+        caja.addLayout(form)
+        motivo = QLineEdit()
+        motivo.setPlaceholderText("Motivo de la devolucion")
+        reint_caja = QCheckBox("Registrar egreso en sesion de caja abierta (si aplica)")
+        reint_caja.setChecked(True)
+        caja.addWidget(motivo)
+        caja.addWidget(reint_caja)
+        pie = QHBoxLayout()
+        pie.addStretch()
+        can = boton("Cancelar", "secundario")
+        can.clicked.connect(dlg.reject)
+        ok = boton("Confirmar devolucion", "aviso")
+        def _ok():
+            items = [{"producto_id": pid, "cantidad": sp.value()}
+                     for pid, sp in controles if sp.value() > 0]
+            if not items:
+                aviso(dlg, "Indique al menos una cantidad a devolver.")
+                return
+            try:
+                res = self.ventas.registrar_devolucion(
+                    factura["id"], items, self.usuario,
+                    motivo.text().strip() or "Devolucion cliente",
+                    reintegrar_caja=reint_caja.isChecked())
+            except Exception as exc:  # noqa: BLE001
+                error(dlg, str(exc))
+                return
+            aviso(dlg, f"Devolucion {res['numero']} registrada por "
+                       f"{CONFIG.formatear_moneda(res['total'])}.\n"
+                       "El stock fue reintegrado al inventario.")
+            dlg.accept()
+        ok.clicked.connect(_ok)
+        pie.addWidget(can)
+        pie.addWidget(ok)
+        caja.addLayout(pie)
+        if dlg.exec() == QDialog.Accepted:
+            self.refrescar()
 
     def anular(self) -> None:
         factura = self.factura_actual()

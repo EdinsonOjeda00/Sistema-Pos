@@ -15,11 +15,17 @@ RUTA_APP = os.path.dirname(os.path.abspath(__file__))
 VALORES_INICIALES = {
     # Datos de la empresa
     "empresa_nombre": "REFRIGERACIONES DEL CARIBE S.A.S.",
+    "empresa_razon_social": "REFRIGERACIONES DEL CARIBE S.A.S.",
     "empresa_nit": "900.123.456-7",
+    "empresa_dv": "7",
     "empresa_direccion": "Calle 30 No. 45-12, Barranquilla, Colombia",
     "empresa_telefono": "(605) 345 6789",
     "empresa_correo": "ventas@refrigeracionesdelcaribe.com",
     "empresa_ciudad": "Barranquilla",
+    "empresa_departamento": "Atlantico",
+    "zona_horaria": "America/Bogota",
+    "empresa_regimen": "Responsable de IVA",
+    "empresa_responsabilidades": "O-13 / R-99-PN",
     "empresa_logo": "",
 
     # Moneda e impuestos
@@ -29,13 +35,28 @@ VALORES_INICIALES = {
     "impuesto_nombre": "IVA",
     "impuesto_tarifa": 19.0,
     "precios_incluyen_impuesto": "no",
+    "compras_con_impuesto": "no",
     "descuento_maximo": 100.0,
 
-    # Numeracion de documentos
+    # Numeracion interna independiente
     "factura_prefijo": "FV",
     "factura_siguiente": 1,
     "factura_resolucion": "",
     "compra_prefijo": "FC",
+    "cotizacion_prefijo": "COT",
+    "orden_prefijo": "OC",
+    "devolucion_prefijo": "DEV",
+    "recibo_caja_prefijo": "RC",
+
+    # Numeracion tributaria DIAN (separada de la numeracion interna)
+    "dian_modalidad": "servicio_gratuito",
+    "dian_prefijo": "FE",
+    "dian_siguiente": 1,
+    "dian_resolucion": "",
+    "dian_fecha_resolucion": "",
+    "dian_rango_desde": 1,
+    "dian_rango_hasta": 5000,
+    "dian_tipo_defecto": "Factura Electronica de Venta",
 
     # Formatos de impresion (mm)
     "formato_impresion": "carta",
@@ -52,9 +73,16 @@ VALORES_INICIALES = {
     "permitir_stock_negativo": "no",
     "stock_minimo_defecto": 5,
     "alerta_stock_bajo": "si",
+    "dias_sin_movimiento_alerta": 30,
     "permitir_cambio_precio": "si",
     "pedir_cliente": "no",
     "redondeo_total": "no",
+    "imprimir_automatico": "si",
+    "medios_pago": ["Efectivo", "Transferencia", "Nequi", "Daviplata", "Tarjeta", "Credito", "Otros"],
+
+    # Copias de seguridad
+    "respaldo_automatico": "si",
+    "respaldo_carpeta_externa": "",
 
     # Documentos comerciales
     "mensaje_agradecimiento": "!Gracias por su compra! Lo esperamos pronto.",
